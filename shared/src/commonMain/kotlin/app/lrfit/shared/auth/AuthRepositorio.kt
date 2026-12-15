@@ -61,4 +61,13 @@ interface AuthRepositorio {
     suspend fun definirNovaSenha(senha: String): ResultadoAuth
 
     suspend fun sair()
+
+    /** LGPD — Todos os dados da conta em JSON (texto formatado), ou o erro. */
+    suspend fun exportarDados(): Result<String>
+
+    /**
+     * LGPD — Apaga os arquivos (fotos, PDFs), a conta e todos os dados no Supabase e encerra a sessao.
+     * Os dados guardados no aparelho ficam por conta do app.
+     */
+    suspend fun excluirConta(): ResultadoAuth
 }

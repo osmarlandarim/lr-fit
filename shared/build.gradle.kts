@@ -43,6 +43,10 @@ kotlin {
             implementation(libs.ktor.client.darwin)
             implementation(libs.sqldelight.native)
         }
+        // So para o teste com um PDF real (fora do repositorio), mesma base do pdfbox-android.
+        jvmTest.dependencies {
+            implementation(libs.pdfbox)
+        }
         commonTest.dependencies {
             implementation(kotlin("test"))
             implementation(libs.kotlinx.coroutines.test)

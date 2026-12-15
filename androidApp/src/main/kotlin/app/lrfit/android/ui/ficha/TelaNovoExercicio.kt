@@ -33,7 +33,7 @@ import app.lrfit.android.ui.exercicios.CampoFotoAparelho
 import app.lrfit.shared.domain.Equipamento
 import app.lrfit.shared.treino.Catalogo
 
-private val NOMES_EQUIPAMENTO = linkedMapOf(
+internal val NOMES_EQUIPAMENTO = linkedMapOf(
     Equipamento.HALTER to "Halter",
     Equipamento.BARRA to "Barra",
     Equipamento.MAQUINA to "Máquina",

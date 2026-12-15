@@ -29,11 +29,13 @@ class SupabaseTreinoRemoto(private val supabase: SupabaseClient) : TreinoRemoto 
         val musculos = supabase.from("musculo").select().decodeList<MusculoDto>()
         val exercicios = supabase.from("exercicio").select().decodeList<ExercicioDto>()
         val tipos = supabase.from("tipo_dia").select().decodeList<TipoDiaDto>()
+        val apelidos = supabase.from("apelido_exercicio").select(Columns.list("nome_chave", "exercicio_id")).decodeList<ApelidoDto>()
         return Catalogo(
             exercicios = exercicios.map { it.dominio() }.associateBy { it.id },
             musculos = musculos.map { it.dominio() }.associateBy { it.id },
             // Padrao do app primeiro, depois os da usuaria; cada grupo em ordem alfabetica.
             tiposDia = tipos.map { it.dominio() }.sortedWith(compareBy({ it.proprio }, { it.nome.lowercase() })),
+            apelidos = apelidos.associate { it.nomeChave to it.exercicioId },
         )
     }
 
@@ -103,6 +105,13 @@ class SupabaseTreinoRemoto(private val supabase: SupabaseClient) : TreinoRemoto 
             .firstOrNull()
             ?.dominio()
 
+    override suspend fun salvarApelidos(apelidos: Map<String, String>) {
+        if (apelidos.isEmpty()) return
+        supabase.from("apelido_exercicio").upsert(
+            apelidos.map { (chave, id) -> ApelidoDto(chave.take(200), id) },
+        ) { onConflict = "usuario_id,nome_chave" }
+    }
+
     override suspend fun salvarFicha(ficha: Ficha): Ficha {
         val fichaId = if (ficha.id == null) {
             // So uma ficha ativa por usuaria (indice unico): arquiva a atual antes de criar a nova.
@@ -110,7 +119,7 @@ class SupabaseTreinoRemoto(private val supabase: SupabaseClient) : TreinoRemoto 
                 filter { eq("ativa", true) }
             }
             supabase.from("ficha")
-                .insert(NovaFichaDto(usuarioId, ficha.nome.trim(), origem = "manual", ativa = true)) { select(Columns.list("id")) }
+                .insert(NovaFichaDto(usuarioId, ficha.nome.trim(), origem = ficha.origem, ativa = true)) { select(Columns.list("id")) }
                 .decodeSingle<IdDto>().id
         } else {
             supabase.from("ficha").update({ set("nome", ficha.nome.trim()) }) { filter { eq("id", ficha.id) } }
@@ -255,6 +264,7 @@ internal data class ExercicioDto(
     val arquivado: Boolean = false,
     val descricao: String? = null,
     @SerialName("foto_path") val fotoPath: String? = null,
+    val sinonimos: List<String> = emptyList(),
 ) {
     fun dominio() = Exercicio(
         id = id,
@@ -268,6 +278,7 @@ internal data class ExercicioDto(
         arquivado = arquivado,
         descricao = descricao,
         fotoPath = fotoPath,
+        sinonimos = sinonimos,
     )
 }
 
@@ -335,6 +346,12 @@ internal data class TreinoExercicioDto(
 ) {
     fun dominio() = ItemTreino(exercicioId, series, repsAlvo, cargaAlvoKg, descansoS, observacao)
 }
+
+@Serializable
+internal data class ApelidoDto(
+    @SerialName("nome_chave") val nomeChave: String,
+    @SerialName("exercicio_id") val exercicioId: String,
+)
 
 @Serializable
 internal data class NovaFichaDto(

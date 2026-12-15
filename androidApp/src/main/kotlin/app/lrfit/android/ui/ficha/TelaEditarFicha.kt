@@ -51,7 +51,7 @@ import app.lrfit.shared.domain.Exercicio
 import app.lrfit.shared.domain.ItemTreino
 import app.lrfit.shared.treino.Catalogo
 
-/** RF01 — Montar ou editar a ficha manualmente (a importacao de PDF vem depois). */
+/** RF01 — Montar ou editar a ficha manualmente (ou trocar por uma importada do PDF). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TelaEditarFicha(
@@ -62,6 +62,8 @@ fun TelaEditarFicha(
     aoVoltar: () -> Unit,
     /** Exercicio novo criado pela usuaria: o app inclui no catalogo em memoria. */
     aoCriarExercicio: (Exercicio) -> Unit,
+    /** Escolher o PDF de uma ficha nova (substitui a atual ao salvar a importacao). */
+    aoImportarPdf: () -> Unit,
 ) {
     val treino = ui.ficha.treinos.getOrNull(ui.treinoAtual)
 
@@ -129,6 +131,9 @@ fun TelaEditarFicha(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    OutlinedButton(onClick = aoImportarPdf, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (ui.ficha.id == null) "Importar do PDF" else "Importar nova ficha do PDF")
+                    }
                 }
             }
             item {

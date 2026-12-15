@@ -25,6 +25,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -37,11 +38,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import app.lrfit.android.R
 import app.lrfit.android.ui.Formatos
+import app.lrfit.android.ui.auth.ContaUi
 import app.lrfit.android.ui.auth.Mensagem
 import app.lrfit.android.ui.historico.Datas
 import app.lrfit.android.ui.sessao.Numero
@@ -58,13 +61,17 @@ class AcoesPerfil(
     val aoMeusExercicios: () -> Unit,
     val aoRecarregar: () -> Unit,
     val aoSair: () -> Unit,
+    val aoExportar: () -> Unit = {},
+    val aoExcluirConta: () -> Unit = {},
+    val aoFecharErroConta: () -> Unit = {},
 )
 
 /** RF09 — Aba Perfil: dados pessoais, corpo, preferencias e conta. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TelaPerfil(conta: EstadoSessao.Logado, ui: PerfilUi, exerciciosProprios: Int, acoes: AcoesPerfil) {
+fun TelaPerfil(conta: EstadoSessao.Logado, ui: PerfilUi, contaUi: ContaUi, exerciciosProprios: Int, acoes: AcoesPerfil) {
     var confirmarSaida by rememberSaveable { mutableStateOf(false) }
+    var confirmarExclusao by rememberSaveable { mutableStateOf(false) }
     Scaffold(topBar = { TopAppBar(title = { Text("Perfil") }) }) { padding ->
         val dados = ui.dados
         when {
@@ -76,8 +83,27 @@ fun TelaPerfil(conta: EstadoSessao.Logado, ui: PerfilUi, exerciciosProprios: Int
                 Button(onClick = acoes.aoRecarregar) { Text("Tentar de novo") }
                 TextButton(onClick = { confirmarSaida = true }) { Text("Sair da conta") }
             }
-            else -> Conteudo(conta, dados, exerciciosProprios, acoes, aoSair = { confirmarSaida = true }, Modifier.padding(padding))
+            else -> Conteudo(
+                conta, dados, contaUi, exerciciosProprios, acoes,
+                aoSair = { confirmarSaida = true },
+                aoExcluir = { confirmarExclusao = true },
+                Modifier.padding(padding),
+            )
         }
+    }
+    if (confirmarExclusao || contaUi.excluindo) {
+        DialogoExcluirConta(
+            excluindo = contaUi.excluindo,
+            aoConfirmar = acoes.aoExcluirConta,
+            aoCancelar = { confirmarExclusao = false },
+        )
+    }
+    contaUi.erro?.let { erro ->
+        AlertDialog(
+            onDismissRequest = acoes.aoFecharErroConta,
+            text = { Text(erro) },
+            confirmButton = { TextButton(onClick = acoes.aoFecharErroConta) { Text("OK") } },
+        )
     }
     if (confirmarSaida) {
         AlertDialog(
@@ -91,7 +117,16 @@ fun TelaPerfil(conta: EstadoSessao.Logado, ui: PerfilUi, exerciciosProprios: Int
 }
 
 @Composable
-private fun Conteudo(conta: EstadoSessao.Logado, dados: PerfilRepositorio.Dados, exerciciosProprios: Int, acoes: AcoesPerfil, aoSair: () -> Unit, modifier: Modifier) {
+private fun Conteudo(
+    conta: EstadoSessao.Logado,
+    dados: PerfilRepositorio.Dados,
+    contaUi: ContaUi,
+    exerciciosProprios: Int,
+    acoes: AcoesPerfil,
+    aoSair: () -> Unit,
+    aoExcluir: () -> Unit,
+    modifier: Modifier,
+) {
     val p = dados.perfil
     val peso = Corpo.atual(dados.medidas, CampoMedida.PESO)
     val imc = Corpo.imc(peso?.second, p.alturaCm)
@@ -204,11 +239,55 @@ private fun Conteudo(conta: EstadoSessao.Logado, dados: PerfilRepositorio.Dados,
         item { Linha("E-mail", email, null) }
         item { Linha("Formas de entrar", formasDeEntrar(conta.provedores), null) }
         item {
+            Linha(
+                "Exportar meus dados",
+                if (contaUi.exportando) "Gerando o arquivo…" else "Arquivo com treinos, ficha, exercícios e medidas",
+                acoes.aoExportar.takeIf { !contaUi.exportando },
+            )
+        }
+        item {
             TextButton(onClick = aoSair, modifier = Modifier.padding(horizontal = 8.dp)) {
                 Text("Sair da conta", color = MaterialTheme.colorScheme.error)
             }
+            TextButton(onClick = aoExcluir, modifier = Modifier.padding(horizontal = 8.dp)) {
+                Text("Excluir conta", color = MaterialTheme.colorScheme.error)
+            }
         }
     }
+}
+
+/** Exclusao definitiva: pede que a pessoa digite EXCLUIR para confirmar. */
+@Composable
+private fun DialogoExcluirConta(excluindo: Boolean, aoConfirmar: () -> Unit, aoCancelar: () -> Unit) {
+    var texto by rememberSaveable { mutableStateOf("") }
+    val confirmado = texto.trim().equals("EXCLUIR", ignoreCase = true)
+    AlertDialog(
+        onDismissRequest = { if (!excluindo) aoCancelar() },
+        title = { Text("Excluir conta?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    "Apaga para sempre sua conta, ficha, histórico de treinos, medidas, exercícios criados e fotos, " +
+                        "na nuvem e neste celular. Não dá para desfazer.",
+                )
+                Text("Se quiser guardar uma cópia, use antes \"Exportar meus dados\".", style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(
+                    value = texto,
+                    onValueChange = { texto = it },
+                    label = { Text("Digite EXCLUIR para confirmar") },
+                    singleLine = true,
+                    enabled = !excluindo,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = aoConfirmar, enabled = confirmado && !excluindo) {
+                if (excluindo) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                else Text("Excluir", color = if (confirmado) MaterialTheme.colorScheme.error else Color.Unspecified)
+            }
+        },
+        dismissButton = { TextButton(onClick = aoCancelar, enabled = !excluindo) { Text("Cancelar") } },
+    )
 }
 
 /** Nomes das formas de entrar ligadas a conta (Supabase: "email", "google"). */

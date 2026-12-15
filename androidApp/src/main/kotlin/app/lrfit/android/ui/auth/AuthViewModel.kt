@@ -8,6 +8,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import app.lrfit.shared.auth.AuthRepositorio
 import app.lrfit.shared.auth.EstadoSessao
 import app.lrfit.shared.auth.ResultadoAuth
+import app.lrfit.shared.auth.SupabaseAuthRepositorio
 import app.lrfit.shared.domain.ValidacaoConta
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -34,7 +35,57 @@ data class AuthUiState(
     val carregando: Boolean = false,
 )
 
-class AuthViewModel(private val repositorio: AuthRepositorio) : ViewModel() {
+/** LGPD — Exportar dados e excluir conta, no Perfil. */
+data class ContaUi(
+    val exportando: Boolean = false,
+    val excluindo: Boolean = false,
+    val erro: String? = null,
+)
+
+class AuthViewModel(
+    private val repositorio: AuthRepositorio,
+    /** Apaga o que o aparelho guarda da pessoa (banco local, fotos, cache). */
+    private val apagarDadosLocais: suspend (usuarioId: String) -> Unit = {},
+) : ViewModel() {
+
+    private val _conta = MutableStateFlow(ContaUi())
+    val conta: StateFlow<ContaUi> = _conta.asStateFlow()
+
+    fun limparErroConta() = _conta.update { it.copy(erro = null) }
+
+    /** Gera o JSON com todos os dados; [aoGerar] recebe o texto para salvar e compartilhar. */
+    fun exportarDados(aoGerar: (String) -> Unit) {
+        if (_conta.value.exportando || _conta.value.excluindo) return
+        _conta.value = ContaUi(exportando = true)
+        viewModelScope.launch {
+            repositorio.exportarDados()
+                .onSuccess { json ->
+                    _conta.value = ContaUi()
+                    aoGerar(json)
+                }
+                .onFailure { e ->
+                    _conta.value = ContaUi(erro = "Não foi possível exportar. " + SupabaseAuthRepositorio.traduzirErro(e).mensagem)
+                }
+        }
+    }
+
+    /** Apaga a conta no Supabase e os dados do aparelho; a sessao termina e o app volta ao login. */
+    fun excluirConta(antesDeSair: () -> Unit) {
+        if (_conta.value.excluindo) return
+        val uid = (sessao.value as? EstadoSessao.Logado)?.usuarioId ?: return
+        _conta.value = ContaUi(excluindo = true)
+        viewModelScope.launch {
+            when (val r = repositorio.excluirConta()) {
+                ResultadoAuth.Sucesso, ResultadoAuth.ConfirmarEmail -> {
+                    apagarDadosLocais(uid)
+                    antesDeSair()
+                    _conta.value = ContaUi()
+                    _ui.value = AuthUiState(aviso = "Sua conta e todos os seus dados foram excluídos.")
+                }
+                is ResultadoAuth.Falha -> _conta.value = ContaUi(erro = "Não foi possível excluir a conta. " + r.erro.mensagem)
+            }
+        }
+    }
 
     val sessao: StateFlow<EstadoSessao> = repositorio.estado
 
@@ -152,8 +203,8 @@ class AuthViewModel(private val repositorio: AuthRepositorio) : ViewModel() {
     }
 
     companion object {
-        fun fabrica(repositorio: AuthRepositorio): ViewModelProvider.Factory = viewModelFactory {
-            initializer { AuthViewModel(repositorio) }
+        fun fabrica(repositorio: AuthRepositorio, apagarDadosLocais: suspend (String) -> Unit): ViewModelProvider.Factory = viewModelFactory {
+            initializer { AuthViewModel(repositorio, apagarDadosLocais) }
         }
     }
 }

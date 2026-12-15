@@ -138,3 +138,10 @@ INSERT OR REPLACE INTO cache (usuario_id, chave, json, atualizado_em) VALUES (?,
 
 lerCache:
 SELECT * FROM cache WHERE usuario_id = ? AND chave = ?;
+
+-- Exclusao da conta: tudo o que o aparelho guarda da pessoa.
+apagarDadosDoUsuario {
+  DELETE FROM serie_local WHERE sessao_id IN (SELECT id FROM sessao_local WHERE usuario_id = :usuario);
+  DELETE FROM sessao_local WHERE usuario_id = :usuario;
+  DELETE FROM cache WHERE usuario_id = :usuario;
+}

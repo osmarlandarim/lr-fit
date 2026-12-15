@@ -45,6 +45,8 @@ import java.util.Locale
 class AcoesInicio(
     val aoRecarregar: () -> Unit,
     val aoEditarFicha: () -> Unit,
+    /** RF01 — Escolher o PDF da ficha da treinadora. */
+    val aoImportarPdf: () -> Unit,
     val aoIniciar: (Treino) -> Unit,
     val aoContinuar: () -> Unit,
     /** RF02 — Treino pelo tipo do dia, sem usar a ficha. */
@@ -129,11 +131,14 @@ private fun Conteudo(dados: DadosTreino, pendentes: Long, iniciando: Boolean, er
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Monte sua ficha", style = MaterialTheme.typography.titleLarge)
                         Text(
-                            "Cadastre os treinos (A, B, C…) com os exercícios, séries e repetições da sua treinadora. " +
-                                "A importação do PDF da ficha chega em breve.",
+                            "Importe o PDF da ficha da sua treinadora ou cadastre os treinos (A, B, C…) " +
+                                "com os exercícios, séries e repetições.",
                             style = MaterialTheme.typography.bodyMedium,
                         )
-                        Button(onClick = acoes.aoEditarFicha) { Text("Criar ficha") }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = acoes.aoImportarPdf) { Text("Importar do PDF") }
+                            OutlinedButton(onClick = acoes.aoEditarFicha) { Text("Criar manualmente") }
+                        }
                     }
                 }
             }

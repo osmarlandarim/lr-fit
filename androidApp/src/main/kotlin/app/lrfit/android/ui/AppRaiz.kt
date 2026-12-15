@@ -34,6 +34,11 @@ import app.lrfit.android.ui.exercicios.proprios
 import app.lrfit.shared.treino.Exclusao
 import app.lrfit.android.ui.evolucao.TelaEvolucao
 import app.lrfit.android.ui.ficha.EditorFichaViewModel
+import app.lrfit.android.ui.ficha.ImportarFichaViewModel
+import app.lrfit.android.ui.ficha.TelaImportarFicha
+import app.lrfit.android.LrFitApp
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import app.lrfit.android.ui.ficha.TelaEditarFicha
 import app.lrfit.android.ui.historico.TelaDetalheSessao
 import app.lrfit.android.ui.historico.TelaHistorico
@@ -47,6 +52,8 @@ import app.lrfit.android.ui.perfil.TelaPerfil
 import app.lrfit.android.ui.perfil.TelaRegistrarMedida
 import app.lrfit.android.ui.sessao.SessaoViewModel
 import app.lrfit.android.ui.sugestao.SugestaoViewModel
+import app.lrfit.android.ui.perfil.ExportarDados
+import androidx.compose.ui.platform.LocalContext
 import app.lrfit.android.ui.sugestao.TelaMontarTreino
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.lrfit.android.ui.sessao.TelaResumo
@@ -83,7 +90,12 @@ fun AppRaiz(
                 perfilViewModel.usuarioLogado(logado.usuarioId)
             }
             val sugestaoViewModel: SugestaoViewModel = viewModel()
-            AppLogado(logado, AppVms(authViewModel, treinoViewModel, editorViewModel, sessaoViewModel, perfilViewModel, meusExerciciosViewModel, sugestaoViewModel))
+            val app = LocalContext.current.applicationContext as LrFitApp
+            val importarViewModel: ImportarFichaViewModel = viewModel(factory = ImportarFichaViewModel.fabrica(app.treinoRepositorio))
+            AppLogado(
+                logado,
+                AppVms(authViewModel, treinoViewModel, editorViewModel, sessaoViewModel, perfilViewModel, meusExerciciosViewModel, sugestaoViewModel, importarViewModel),
+            )
         }
         else -> TelasAuth(ui, authViewModel.acoes())
     }
@@ -97,6 +109,7 @@ private class AppVms(
     val perfil: PerfilViewModel,
     val exercicios: MeusExerciciosViewModel,
     val sugestao: SugestaoViewModel,
+    val importar: ImportarFichaViewModel,
 )
 
 /** Escolhas das telas de historico/evolucao, mantidas ao trocar de tela. */
@@ -168,6 +181,9 @@ private fun Tela(rota: Rota, conta: EstadoSessao.Logado, vms: AppVms, escolhas: 
     val perfilUi by vms.perfil.ui.collectAsStateWithLifecycle()
     val exerciciosUi by vms.exercicios.ui.collectAsStateWithLifecycle()
     val sugestaoUi by vms.sugestao.ui.collectAsStateWithLifecycle()
+    val importarUi by vms.importar.ui.collectAsStateWithLifecycle()
+    val contaUi by vms.auth.conta.collectAsStateWithLifecycle()
+    val contexto = LocalContext.current
     val dados = treinoUi.dados
     val perfil = perfilUi.dados
     var mesHistorico by escolhas.mesHistorico
@@ -176,6 +192,15 @@ private fun Tela(rota: Rota, conta: EstadoSessao.Logado, vms: AppVms, escolhas: 
     var periodo by escolhas.periodo
     val irPara: (Rota) -> Unit = vms.treino::irPara
     val irParaInicio = { irPara(Rota.Inicio) }
+    // RF01 — O PDF e lido no aparelho; depois abre a revisao, voltando para a tela de onde veio.
+    val escolherPdf = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val catalogo = dados?.catalogo
+        if (uri != null && catalogo != null) {
+            vms.importar.ler(contexto, uri, catalogo)
+            irPara(Rota.ImportarFicha(voltar = if (rota is Rota.ImportarFicha) rota.voltar else rota))
+        }
+    }
+    val importarPdf = { escolherPdf.launch(arrayOf("application/pdf")) }
 
     when (rota) {
         Rota.Inicio -> TelaInicio(
@@ -193,6 +218,7 @@ private fun Tela(rota: Rota, conta: EstadoSessao.Logado, vms: AppVms, escolhas: 
                     if (dados != null) vms.sessao.iniciar(treino, dados) { irPara(Rota.Sessao) }
                 },
                 aoMontarTreino = { irPara(Rota.MontarTreino) },
+                aoImportarPdf = importarPdf,
                 aoContinuar = {
                     val aberta = dados?.sessaoAberta
                     if (aberta != null) {
@@ -259,6 +285,7 @@ private fun Tela(rota: Rota, conta: EstadoSessao.Logado, vms: AppVms, escolhas: 
         Rota.Perfil -> TelaPerfil(
             conta = conta,
             ui = perfilUi,
+            contaUi = contaUi,
             exerciciosProprios = dados?.catalogo?.proprios()?.size ?: 0,
             acoes = AcoesPerfil(
                 aoEditar = {
@@ -280,6 +307,14 @@ private fun Tela(rota: Rota, conta: EstadoSessao.Logado, vms: AppVms, escolhas: 
                     vms.treino.irPara(Rota.Inicio)
                     vms.auth.sair()
                 },
+                aoExportar = { vms.auth.exportarDados { json -> ExportarDados.compartilhar(contexto, json) } },
+                aoExcluirConta = {
+                    vms.auth.excluirConta {
+                        vms.sessao.encerrar()
+                        vms.treino.irPara(Rota.Inicio)
+                    }
+                },
+                aoFecharErroConta = vms.auth::limparErroConta,
             ),
         )
         Rota.EditarPerfil -> if (perfil == null) Carregando() else TelaEditarPerfil(
@@ -363,6 +398,16 @@ private fun Tela(rota: Rota, conta: EstadoSessao.Logado, vms: AppVms, escolhas: 
             aoSalvar = { vms.treino.voltarAoInicio(recarregar = true) },
             aoVoltar = { vms.treino.voltarAoInicio(recarregar = false) },
             aoCriarExercicio = vms.treino::adicionarAoCatalogo,
+            aoImportarPdf = importarPdf,
+        )
+        is Rota.ImportarFicha -> if (dados == null) Carregando() else TelaImportarFicha(
+            ui = importarUi,
+            catalogo = dados.catalogo,
+            vm = vms.importar,
+            temFichaAtual = dados.ficha != null,
+            aoCriarExercicio = vms.treino::adicionarAoCatalogo,
+            aoSalvar = { vms.treino.voltarAoInicio(recarregar = true) },
+            aoVoltar = { irPara(rota.voltar) },
         )
         Rota.Sessao -> {
             val resumo = sessaoUi.resumo

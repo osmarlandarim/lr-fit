@@ -43,6 +43,8 @@ data class Exercicio(
     val descricao: String? = null,
     /** RF16 — Foto do aparelho no Storage (so exercicios da usuaria). */
     val fotoPath: String? = null,
+    /** Outros nomes do exercicio (busca e importacao do PDF). */
+    val sinonimos: List<String> = emptyList(),
 )
 
 /** Uma serie registrada (RF04/RF05). */

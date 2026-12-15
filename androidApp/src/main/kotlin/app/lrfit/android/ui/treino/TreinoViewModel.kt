@@ -42,6 +42,8 @@ data class DadosTreino(
 sealed interface Rota {
     data object Inicio : Rota
     data object EditarFicha : Rota
+    /** RF01 — Revisao da ficha lida do PDF. */
+    data class ImportarFicha(val voltar: Rota) : Rota
     /** RF02 — Treino montado pelo tipo do dia. */
     data object MontarTreino : Rota
     data object Sessao : Rota

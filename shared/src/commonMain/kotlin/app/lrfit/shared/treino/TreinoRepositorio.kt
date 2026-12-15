@@ -17,6 +17,8 @@ data class Catalogo(
     val musculos: Map<String, Musculo>,
     /** RF02 — Tipos de dia (padrao do app + criados pela usuaria). */
     val tiposDia: List<TipoDia> = emptyList(),
+    /** RF01 — Nome do PDF (chave normalizada) -> exercicio escolhido pela usuaria numa importacao. */
+    val apelidos: Map<String, String> = emptyMap(),
 ) {
     fun nomeMusculo(id: String): String = musculos[id]?.nome ?: id
     fun nomeExercicio(id: String): String = exercicios[id]?.nome ?: "Exercício"
@@ -66,6 +68,9 @@ interface TreinoRepositorio {
      */
     suspend fun salvarFicha(ficha: Ficha): Ficha
 
+    /** Precisa de internet. RF01 — Lembra "nome do PDF (chave) -> exercicio" para as proximas importacoes. */
+    suspend fun salvarApelidos(apelidos: Map<String, String>)
+
     /** [tipoDiaId] e [plano]: treino montado pela sugestao por tipo de dia (RF02), sem ficha. */
     suspend fun iniciarSessao(
         treinoId: String?,
@@ -98,6 +103,7 @@ interface TreinoRemoto {
     suspend fun apagarExercicio(id: String)
     suspend fun fichaAtiva(): Ficha?
     suspend fun salvarFicha(ficha: Ficha): Ficha
+    suspend fun salvarApelidos(apelidos: Map<String, String>)
     suspend fun historico(): List<Sessao>
     suspend fun descansoPadraoS(): Int
 

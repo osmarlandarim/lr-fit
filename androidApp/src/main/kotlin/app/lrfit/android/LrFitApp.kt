@@ -22,6 +22,8 @@ import io.github.jan.supabase.auth.auth
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.withContext
+import java.io.File
 
 /** Dependencias do app, criadas uma vez (sem framework de injecao por enquanto). */
 class LrFitApp : Application() {
@@ -66,6 +68,14 @@ class LrFitApp : Application() {
 
     /** Cronometro do treino e do descanso, compartilhado entre a tela e a notificacao. */
     val cronometro = CronometroTreino()
+
+    /** LGPD — Exclusao da conta: apaga o que o aparelho guarda da pessoa. */
+    suspend fun apagarDadosLocais(usuarioId: String) = withContext(Dispatchers.IO) {
+        banco.treinoQueries.apagarDadosDoUsuario(usuarioId)
+        listOf(File(filesDir, "fotos_exercicio"), File(filesDir, "conta"), File(cacheDir, "fotos"), File(cacheDir, "compartilhar"))
+            .forEach { it.deleteRecursively() }
+        cronometro.encerrarTreino()
+    }
 
     override fun onCreate() {
         super.onCreate()

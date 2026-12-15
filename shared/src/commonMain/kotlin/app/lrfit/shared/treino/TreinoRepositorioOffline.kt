@@ -107,6 +107,8 @@ class TreinoRepositorioOffline(
 
     override suspend fun salvarFicha(ficha: Ficha): Ficha = remoto.salvarFicha(ficha)
 
+    override suspend fun salvarApelidos(apelidos: Map<String, String>) = remoto.salvarApelidos(apelidos)
+
     @OptIn(ExperimentalUuidApi::class)
     override suspend fun iniciarSessao(treinoId: String?, inicioMillis: Long, tipoDiaId: String?, plano: List<ItemTreino>?): Sessao {
         val id = Uuid.random().toString()

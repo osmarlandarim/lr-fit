@@ -13,7 +13,14 @@ data class Ficha(
     val id: String? = null,
     val nome: String,
     val treinos: List<Treino> = emptyList(),
-)
+    /** De onde veio a ficha nova: [ORIGEM_MANUAL] ou [ORIGEM_PDF] (so usado ao criar). */
+    val origem: String = ORIGEM_MANUAL,
+) {
+    companion object {
+        const val ORIGEM_MANUAL = "manual"
+        const val ORIGEM_PDF = "pdf"
+    }
+}
 
 @Serializable
 data class Treino(

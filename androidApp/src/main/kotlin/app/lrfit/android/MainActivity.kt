@@ -28,7 +28,7 @@ class MainActivity : ComponentActivity() {
 
     private val app get() = application as LrFitApp
 
-    private val authViewModel: AuthViewModel by viewModels { AuthViewModel.fabrica(app.authRepositorio) }
+    private val authViewModel: AuthViewModel by viewModels { AuthViewModel.fabrica(app.authRepositorio, app::apagarDadosLocais) }
     private val treinoViewModel: TreinoViewModel by viewModels { TreinoViewModel.fabrica(app.treinoRepositorio) }
     private val editorViewModel: EditorFichaViewModel by viewModels { EditorFichaViewModel.fabrica(app.treinoRepositorio, app.fotos) }
     private val sessaoViewModel: SessaoViewModel by viewModels { SessaoViewModel.fabrica(app.treinoRepositorio, app.cronometro) }

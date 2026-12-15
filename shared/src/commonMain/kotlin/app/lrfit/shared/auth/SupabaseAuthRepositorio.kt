@@ -19,7 +19,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import io.github.jan.supabase.auth.user.UserInfo
+import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.storage.storage
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -105,6 +109,38 @@ class SupabaseAuthRepositorio(
         }
     }
 
+    override suspend fun exportarDados(): Result<String> =
+        try {
+            val dados = supabase.postgrest.rpc("exportar_meus_dados").decodeAs<JsonElement>()
+            Result.success(jsonFormatado.encodeToString(JsonElement.serializer(), dados))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+
+    override suspend fun excluirConta(): ResultadoAuth = executar {
+        val uid = supabase.auth.currentUserOrNull()?.id ?: return@executar ResultadoAuth.Falha(ErroAuth.DESCONHECIDO)
+        // Primeiro os arquivos: o Storage so apaga pela API e, sem a conta, o RLS nao deixaria mais.
+        for (bucket in BUCKETS) apagarPasta(bucket, uid)
+        supabase.postgrest.rpc("excluir_minha_conta")
+        supabase.auth.clearSession()
+        ResultadoAuth.Sucesso
+    }
+
+    /** Apaga tudo dentro de "<uid>/" (inclusive subpastas), em lotes de ate 100. */
+    private suspend fun apagarPasta(bucket: String, pasta: String) {
+        val arquivos = supabase.storage.from(bucket)
+        repeat(50) {
+            val itens = arquivos.list(pasta)
+            if (itens.isEmpty()) return
+            val (subpastas, soltos) = itens.partition { it.id == null }
+            subpastas.forEach { apagarPasta(bucket, "$pasta/${it.name}") }
+            if (soltos.isEmpty()) return
+            arquivos.delete(soltos.map { "$pasta/${it.name}" })
+        }
+    }
+
     private suspend fun executar(bloco: suspend () -> ResultadoAuth): ResultadoAuth =
         try {
             bloco()
@@ -115,6 +151,8 @@ class SupabaseAuthRepositorio(
         }
 
     companion object {
+        private val BUCKETS = listOf("fotos-exercicio", "fotos-progresso", "fichas-pdf")
+        private val jsonFormatado = Json { prettyPrint = true }
         /** Dados da sessao: a foto vem dos metadados do Google; os provedores, do app_metadata. */
         internal fun UserInfo.logado(): EstadoSessao.Logado {
             fun texto(chave: String) = (userMetadata?.get(chave) as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }

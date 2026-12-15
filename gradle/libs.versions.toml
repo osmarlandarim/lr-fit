@@ -12,6 +12,8 @@ sqldelight = "2.4.1"
 work = "2.12.0"
 credentials = "1.5.0"
 googleId = "1.1.1"
+pdfbox = "2.0.32"
+pdfboxAndroid = "2.0.27.0"
 
 # SDK do Android
 compileSdk = "37"
@@ -19,6 +21,8 @@ minSdk = "26"
 targetSdk = "37"
 
 [libraries]
+pdfbox = { group = "org.apache.pdfbox", name = "pdfbox", version.ref = "pdfbox" }
+pdfbox-android = { group = "com.tom-roush", name = "pdfbox-android", version.ref = "pdfboxAndroid" }
 androidx-credentials = { group = "androidx.credentials", name = "credentials", version.ref = "credentials" }
 androidx-credentials-play-services = { group = "androidx.credentials", name = "credentials-play-services-auth", version.ref = "credentials" }
 google-identity-googleid = { group = "com.google.android.libraries.identity.googleid", name = "googleid", version.ref = "googleId" }

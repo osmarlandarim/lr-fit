@@ -38,6 +38,7 @@ private class RemotoFalso : TreinoRemoto {
     override suspend fun apagarExercicio(id: String) { rede(); apagados += id }
     override suspend fun fichaAtiva(): Ficha? { rede(); return Ficha("f", "Minha ficha", listOf(Treino("a", "A"))) }
     override suspend fun salvarFicha(ficha: Ficha): Ficha { rede(); return ficha }
+    override suspend fun salvarApelidos(apelidos: Map<String, String>) { rede() }
     override suspend fun historico(): List<Sessao> { rede(); return historicoRemoto }
     override suspend fun descansoPadraoS(): Int { rede(); return 90 }
 
