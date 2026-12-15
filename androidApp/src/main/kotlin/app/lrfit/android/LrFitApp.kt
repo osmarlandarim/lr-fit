@@ -5,6 +5,8 @@ import app.lrfit.shared.auth.AuthRepositorio
 import app.lrfit.shared.auth.SupabaseAuthRepositorio
 import app.lrfit.shared.supabase.LinksApp
 import app.lrfit.shared.supabase.criarClienteSupabase
+import app.lrfit.shared.treino.SupabaseTreinoRepositorio
+import app.lrfit.shared.treino.TreinoRepositorio
 import io.github.jan.supabase.SupabaseClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -22,4 +24,6 @@ class LrFitApp : Application() {
     val authRepositorio: AuthRepositorio by lazy {
         SupabaseAuthRepositorio(supabase, escopo, LinksApp.BASE)
     }
+
+    val treinoRepositorio: TreinoRepositorio by lazy { SupabaseTreinoRepositorio(supabase) }
 }

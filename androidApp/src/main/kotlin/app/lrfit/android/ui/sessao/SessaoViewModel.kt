@@ -1,0 +1,393 @@
+package app.lrfit.android.ui.sessao
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import app.lrfit.android.ui.Formatos
+import app.lrfit.android.ui.treino.DadosTreino
+import app.lrfit.android.ui.treino.mensagemErro
+import app.lrfit.shared.domain.Execucao
+import app.lrfit.shared.domain.ItemTreino
+import app.lrfit.shared.domain.Serie
+import app.lrfit.shared.domain.Sessao
+import app.lrfit.shared.domain.Treino
+import app.lrfit.shared.domain.UltimaCarga
+import app.lrfit.shared.treino.TreinoRepositorio
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+data class SerieUi(
+    val numero: Int,
+    val pesoTexto: String,
+    val repsTexto: String,
+    /** Peso e repeticoes desta serie na ultima vez (RF04). */
+    val ultima: Pair<Double, Int>?,
+    val feita: Boolean = false,
+    /** Id no banco; nulo se ainda nao foi salva. */
+    val id: String? = null,
+    val feitaEmMillis: Long? = null,
+    val recorde: Boolean = false,
+    /** Marcada como feita mas ainda nao gravada (sem internet). */
+    val pendente: Boolean = false,
+)
+
+data class ExercicioUi(
+    /** Exercicio da ficha. */
+    val previstoId: String,
+    /** Exercicio que esta sendo feito (diferente do previsto quando houve troca, RF03). */
+    val executadoId: String,
+    val repsAlvo: String?,
+    val cargaAlvoKg: Double?,
+    val descansoS: Int?,
+    val observacao: String?,
+    val series: List<SerieUi>,
+) {
+    val trocado: Boolean get() = previstoId != executadoId
+    val concluido: Boolean get() = series.isNotEmpty() && series.all { it.feita }
+}
+
+data class Descanso(val fimMillis: Long, val totalS: Int, val proximo: String?)
+
+data class SessaoUi(
+    val sessaoId: String? = null,
+    val treinoNome: String = "",
+    val inicioMillis: Long = 0,
+    val exercicios: List<ExercicioUi> = emptyList(),
+    val descanso: Descanso? = null,
+    /** Indice do exercicio aberto na tela de troca (RF03). */
+    val trocando: Int? = null,
+    val iniciando: Boolean = false,
+    val finalizando: Boolean = false,
+    val erro: String? = null,
+    val resumo: Execucao.Resumo? = null,
+) {
+    val seriesFeitas: List<Serie>
+        get() = exercicios.flatMap { ex -> ex.series.filter { it.feita }.mapNotNull { serieDe(ex, it) } }
+
+    /** Serie do dominio a partir da linha da tela (nulo se o peso digitado for invalido). */
+    fun serieDe(ex: ExercicioUi, s: SerieUi): Serie? {
+        val peso = Formatos.lerNumero(s.pesoTexto) ?: return null
+        return Serie(
+            exercicioId = ex.executadoId,
+            numero = s.numero,
+            pesoKg = peso,
+            reps = s.repsTexto.toIntOrNull() ?: 0,
+            feitaEmMillis = s.feitaEmMillis ?: 0,
+            exercicioPrevistoId = ex.previstoId.takeIf { ex.trocado },
+            id = s.id,
+            recorde = s.recorde,
+        )
+    }
+}
+
+/** RF04 / RF05 / RF06 — Execucao do treino, serie a serie. */
+class SessaoViewModel(
+    private val repositorio: TreinoRepositorio,
+    private val agora: () -> Long = System::currentTimeMillis,
+) : ViewModel() {
+
+    private val _ui = MutableStateFlow(SessaoUi())
+    val ui: StateFlow<SessaoUi> = _ui.asStateFlow()
+
+    private lateinit var dados: DadosTreino
+
+    /** Gravacoes de series em andamento: finalizar espera todas terminarem. */
+    private val gravacoes = mutableListOf<Job>()
+
+    /** Comeca um treino da ficha. Chama [aoIniciar] quando a sessao foi criada no banco. */
+    fun iniciar(treino: Treino, dados: DadosTreino, aoIniciar: () -> Unit) {
+        this.dados = dados
+        _ui.value = SessaoUi(iniciando = true, treinoNome = treino.nome)
+        viewModelScope.launch {
+            try {
+                val sessao = repositorio.iniciarSessao(treino.id, agora())
+                _ui.value = SessaoUi(
+                    sessaoId = sessao.id,
+                    treinoNome = treino.nome,
+                    inicioMillis = sessao.inicioMillis,
+                    exercicios = treino.itens.map { montar(it, it.exercicioId) },
+                )
+                aoIniciar()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _ui.update { it.copy(iniciando = false, erro = mensagemErro(e)) }
+            }
+        }
+    }
+
+    /** Retoma a sessao que ficou aberta (app fechado no meio do treino, RF06). */
+    fun retomar(aberta: Sessao, dados: DadosTreino) {
+        this.dados = dados
+        val treino = dados.ficha?.treinos?.firstOrNull { it.id == aberta.treinoId }
+        val itens = treino?.itens
+            ?: aberta.series.map { it.exercicioPrevistoId ?: it.exercicioId }.distinct().map { ItemTreino(it) }
+
+        val exercicios = itens.map { item ->
+            val feitas = aberta.series
+                .filter { (it.exercicioPrevistoId ?: it.exercicioId) == item.exercicioId }
+                .sortedBy { it.numero }
+            val executado = feitas.firstOrNull()?.exercicioId ?: item.exercicioId
+            val base = montar(item, executado)
+            val quantidade = maxOf(base.series.size, feitas.maxOfOrNull { it.numero } ?: 0)
+            base.copy(
+                series = (1..quantidade).map { n ->
+                    val salva = feitas.firstOrNull { it.numero == n }
+                    val planejada = base.series.getOrNull(n - 1) ?: novaSerie(item, executado, n)
+                    if (salva == null) planejada else planejada.copy(
+                        pesoTexto = Formatos.numero(salva.pesoKg),
+                        repsTexto = salva.reps.toString(),
+                        feita = true,
+                        id = salva.id,
+                        feitaEmMillis = salva.feitaEmMillis,
+                        recorde = salva.recorde,
+                    )
+                },
+            )
+        }
+        _ui.value = SessaoUi(
+            sessaoId = aberta.id,
+            treinoNome = treino?.nome ?: "Treino",
+            inicioMillis = aberta.inicioMillis,
+            exercicios = exercicios,
+        )
+    }
+
+    fun alterarPeso(ex: Int, serie: Int, texto: String) =
+        editarSerie(ex, serie) { if (it.feita) it else it.copy(pesoTexto = texto) }
+
+    fun alterarReps(ex: Int, serie: Int, texto: String) =
+        editarSerie(ex, serie) { if (it.feita) it else it.copy(repsTexto = texto.filter(Char::isDigit).take(3)) }
+
+    /** Botoes +/- de peso, usando o incremento do exercicio (RF04). */
+    fun somarPeso(ex: Int, serie: Int, sinal: Int) {
+        val incremento = dados.catalogo.exercicios[_ui.value.exercicios[ex].executadoId]?.incrementoKg ?: 2.5
+        editarSerie(ex, serie) {
+            if (it.feita) it
+            else it.copy(pesoTexto = Formatos.numero(Execucao.ajustarPeso(Formatos.lerNumero(it.pesoTexto) ?: 0.0, sinal * incremento)))
+        }
+    }
+
+    fun somarReps(ex: Int, serie: Int, delta: Int) = editarSerie(ex, serie) {
+        if (it.feita) it else it.copy(repsTexto = Execucao.ajustarReps(it.repsTexto.toIntOrNull() ?: 0, delta).toString())
+    }
+
+    /** Marca a serie como feita (grava e inicia o descanso) ou desfaz a marcacao. */
+    fun alternarFeita(ex: Int, indice: Int) {
+        val exercicio = _ui.value.exercicios[ex]
+        val serie = exercicio.series[indice]
+        if (serie.feita) desmarcar(ex, indice, serie) else marcar(ex, indice, exercicio, serie)
+    }
+
+    private fun marcar(ex: Int, indice: Int, exercicio: ExercicioUi, serie: SerieUi) {
+        val peso = Formatos.lerNumero(serie.pesoTexto)
+        val reps = serie.repsTexto.toIntOrNull()
+        if (peso == null || reps == null) {
+            _ui.update { it.copy(erro = "Confira o peso e as repetições da série ${serie.numero}.") }
+            return
+        }
+        val momento = agora()
+        val feitasDoExercicio = _ui.value.seriesFeitas.filter { it.exercicioId == exercicio.executadoId }
+        val nova = Serie(
+            exercicioId = exercicio.executadoId,
+            numero = serie.numero,
+            pesoKg = peso,
+            reps = reps,
+            feitaEmMillis = momento,
+            exercicioPrevistoId = exercicio.previstoId.takeIf { exercicio.trocado },
+        )
+        val recorde = Execucao.recordes(nova, dados.historico, feitasDoExercicio).isNotEmpty()
+        editarSerie(ex, indice) { it.copy(feita = true, feitaEmMillis = momento, recorde = recorde, pendente = true) }
+        iniciarDescanso(ex, indice, momento)
+        salvar(ex, indice, nova.copy(recorde = recorde))
+    }
+
+    private fun salvar(ex: Int, indice: Int, serie: Serie) {
+        val sessaoId = _ui.value.sessaoId ?: return
+        gravacoes += viewModelScope.launch {
+            try {
+                val id = repositorio.registrarSerie(sessaoId, serie)
+                val atual = _ui.value.exercicios.getOrNull(ex)?.series?.getOrNull(indice)
+                if (atual?.feita == true && atual.feitaEmMillis == serie.feitaEmMillis) {
+                    editarSerie(ex, indice) { it.copy(id = id, pendente = false) }
+                } else {
+                    // Foi desmarcada enquanto gravava: apaga do banco.
+                    repositorio.apagarSerie(id)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Fica pendente: sera gravada de novo ao finalizar o treino.
+            }
+        }
+    }
+
+    private fun desmarcar(ex: Int, indice: Int, serie: SerieUi) {
+        editarSerie(ex, indice) { it.copy(feita = false, id = null, feitaEmMillis = null, recorde = false, pendente = false) }
+        _ui.update { it.copy(descanso = null) }
+        val id = serie.id ?: return
+        viewModelScope.launch {
+            try {
+                repositorio.apagarSerie(id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Volta a marcar: o banco ainda tem a serie.
+                editarSerie(ex, indice) { serie }
+                _ui.update { it.copy(erro = mensagemErro(e)) }
+            }
+        }
+    }
+
+    fun adicionarSerie(ex: Int) = editarExercicio(ex) { e ->
+        val item = ItemTreino(e.previstoId, repsAlvo = e.repsAlvo, cargaAlvoKg = e.cargaAlvoKg)
+        val ultimaFeita = e.series.lastOrNull { it.feita }
+        val nova = novaSerie(item, e.executadoId, e.series.size + 1).let { s ->
+            // Repete o que acabou de fazer, que e o mais provavel na serie extra.
+            if (ultimaFeita == null) s else s.copy(pesoTexto = ultimaFeita.pesoTexto, repsTexto = ultimaFeita.repsTexto)
+        }
+        e.copy(series = e.series + nova)
+    }
+
+    fun removerUltimaSerie(ex: Int) = editarExercicio(ex) { e ->
+        if (e.series.size <= 1 || e.series.last().feita) e else e.copy(series = e.series.dropLast(1))
+    }
+
+    // --- RF05: descanso -----------------------------------------------------------------
+
+    private fun iniciarDescanso(ex: Int, indice: Int, momento: Long) {
+        val exercicio = _ui.value.exercicios[ex]
+        val segundos = exercicio.descansoS ?: dados.descansoPadraoS
+        if (segundos <= 0) return
+        val ultimaDoExercicio = exercicio.series.all { it.feita || it.numero == exercicio.series[indice].numero }
+        // Na ultima serie, o descanso leva ao proximo exercicio.
+        val proximo = if (ultimaDoExercicio) {
+            _ui.value.exercicios.drop(ex + 1).firstOrNull { !it.concluido }?.let { dados.catalogo.nomeExercicio(it.executadoId) }
+        } else null
+        _ui.update { it.copy(descanso = Descanso(momento + segundos * 1000L, segundos, proximo)) }
+    }
+
+    fun ajustarDescanso(deltaS: Int) = _ui.update { s ->
+        val d = s.descanso ?: return@update s
+        val fim = maxOf(agora(), d.fimMillis + deltaS * 1000L)
+        s.copy(descanso = d.copy(fimMillis = fim, totalS = maxOf(1, d.totalS + deltaS)))
+    }
+
+    fun pularDescanso() = _ui.update { it.copy(descanso = null) }
+
+    // --- RF03: troca ---------------------------------------------------------------------
+
+    fun abrirTroca(ex: Int?) = _ui.update { it.copy(trocando = ex) }
+
+    /** Troca o exercicio so nesta sessao. Permitido enquanto nenhuma serie dele foi feita. */
+    fun trocar(ex: Int, novoId: String) {
+        editarExercicio(ex) { e ->
+            if (e.series.any { it.feita }) return@editarExercicio e
+            val item = ItemTreino(e.previstoId, e.series.size, e.repsAlvo, e.cargaAlvoKg.takeIf { novoId == e.previstoId }, e.descansoS, e.observacao)
+            montar(item, novoId)
+        }
+        _ui.update { it.copy(trocando = null) }
+    }
+
+    fun ultimaCarga(exercicioId: String): UltimaCarga.Resultado? = UltimaCarga.buscar(dados.historico, exercicioId)
+
+    fun limparErro() = _ui.update { it.copy(erro = null) }
+
+    // --- Fim do treino -------------------------------------------------------------------
+
+    /** Grava o que ficou pendente, fecha a sessao e mostra o resumo (RF06 / RF14). */
+    fun finalizar() {
+        val sessaoId = _ui.value.sessaoId ?: return
+        _ui.update { it.copy(finalizando = true, erro = null, descanso = null) }
+        viewModelScope.launch {
+            try {
+                gravacoes.toList().joinAll()
+                gravacoes.clear()
+                _ui.value.exercicios.forEachIndexed { ex, e ->
+                    e.series.forEachIndexed { i, s ->
+                        val serie = if (s.feita && s.id == null) _ui.value.serieDe(e, s) else null
+                        if (serie != null) {
+                            val id = repositorio.registrarSerie(sessaoId, serie)
+                            editarSerie(ex, i) { it.copy(id = id, pendente = false) }
+                        }
+                    }
+                }
+                val fim = agora()
+                repositorio.finalizarSessao(sessaoId, fim)
+                val resumo = Execucao.resumo(_ui.value.seriesFeitas, _ui.value.inicioMillis, fim, dados.catalogo.exercicios)
+                _ui.update { it.copy(finalizando = false, resumo = resumo) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _ui.update { it.copy(finalizando = false, erro = mensagemErro(e)) }
+            }
+        }
+    }
+
+    /** Cancela o treino e apaga o que foi registrado nele. */
+    fun descartar(aoDescartar: () -> Unit) {
+        val sessaoId = _ui.value.sessaoId ?: return aoDescartar()
+        _ui.update { it.copy(finalizando = true, erro = null) }
+        viewModelScope.launch {
+            try {
+                repositorio.descartarSessao(sessaoId)
+                _ui.value = SessaoUi()
+                aoDescartar()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _ui.update { it.copy(finalizando = false, erro = mensagemErro(e)) }
+            }
+        }
+    }
+
+    fun encerrar() {
+        _ui.value = SessaoUi()
+    }
+
+    // --- Apoio ---------------------------------------------------------------------------
+
+    private fun montar(item: ItemTreino, executadoId: String) = ExercicioUi(
+        previstoId = item.exercicioId,
+        executadoId = executadoId,
+        repsAlvo = item.repsAlvo,
+        cargaAlvoKg = item.cargaAlvoKg,
+        descansoS = item.descansoS,
+        observacao = item.observacao,
+        series = (1..item.series.coerceAtLeast(1)).map { novaSerie(item, executadoId, it) },
+    )
+
+    private fun novaSerie(item: ItemTreino, executadoId: String, numero: Int): SerieUi {
+        val ultima = UltimaCarga.buscar(dados.historico, executadoId)
+        val cargaAlvo = item.cargaAlvoKg.takeIf { executadoId == item.exercicioId }
+        val (peso, reps) = Execucao.preenchimento(ultima, numero, item.repsAlvo, cargaAlvo)
+        return SerieUi(
+            numero = numero,
+            pesoTexto = Formatos.numero(peso),
+            repsTexto = reps.toString(),
+            ultima = UltimaCarga.sugestao(ultima, numero),
+        )
+    }
+
+    private fun editarExercicio(ex: Int, transformar: (ExercicioUi) -> ExercicioUi) = _ui.update { s ->
+        s.copy(exercicios = s.exercicios.mapIndexed { i, e -> if (i == ex) transformar(e) else e }, erro = null)
+    }
+
+    private fun editarSerie(ex: Int, serie: Int, transformar: (SerieUi) -> SerieUi) = editarExercicio(ex) { e ->
+        e.copy(series = e.series.mapIndexed { i, s -> if (i == serie) transformar(s) else s })
+    }
+
+    companion object {
+        fun fabrica(repositorio: TreinoRepositorio): ViewModelProvider.Factory = viewModelFactory {
+            initializer { SessaoViewModel(repositorio) }
+        }
+    }
+}

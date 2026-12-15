@@ -1,0 +1,71 @@
+package app.lrfit.shared.domain
+
+/**
+ * RF01 — Ficha de treino (prescricao da treinadora).
+ * Uma ficha tem treinos (A, B, C...) e cada treino tem exercicios com series, repeticoes,
+ * carga e descanso prescritos. So uma ficha fica ativa por vez; a anterior e arquivada.
+ */
+data class Ficha(
+    /** Nulo = ficha nova, ainda nao salva. */
+    val id: String? = null,
+    val nome: String,
+    val treinos: List<Treino> = emptyList(),
+)
+
+data class Treino(
+    val id: String? = null,
+    val nome: String,
+    /** 1 = segunda ... 7 = domingo. */
+    val diasSemana: Set<Int> = emptySet(),
+    val itens: List<ItemTreino> = emptyList(),
+    val tipoDiaId: String? = null,
+)
+
+/** Um exercicio prescrito dentro de um treino. */
+data class ItemTreino(
+    val exercicioId: String,
+    val series: Int = SERIES_PADRAO,
+    /** Texto livre da treinadora: "10-12", "15", "ate a falha". */
+    val repsAlvo: String? = REPS_PADRAO,
+    val cargaAlvoKg: Double? = null,
+    /** Nulo = usa o descanso padrao da usuaria. */
+    val descansoS: Int? = null,
+    val observacao: String? = null,
+) {
+    companion object {
+        const val SERIES_PADRAO = 3
+        const val REPS_PADRAO = "10-12"
+    }
+}
+
+object DiasSemana {
+    val NOMES_CURTOS = mapOf(1 to "Seg", 2 to "Ter", 3 to "Qua", 4 to "Qui", 5 to "Sex", 6 to "Sáb", 7 to "Dom")
+
+    /** "Seg · Qui" para mostrar na tela; vazio quando o treino nao tem dia fixo. */
+    fun resumo(dias: Set<Int>): String = dias.sorted().mapNotNull { NOMES_CURTOS[it] }.joinToString(" · ")
+}
+
+/** Qual treino fazer hoje (RF06). */
+object Agenda {
+
+    enum class Motivo {
+        /** O treino esta marcado para o dia da semana de hoje. */
+        AGENDADO,
+        /** Nenhum treino marcado hoje: sugere o seguinte ao ultimo feito, na ordem da ficha. */
+        PROXIMO_DA_SEQUENCIA,
+    }
+
+    data class Sugestao(val treino: Treino, val motivo: Motivo)
+
+    /**
+     * @param diaSemana dia de hoje, 1 = segunda ... 7 = domingo.
+     * @param ultimoTreinoId treino da sessao finalizada mais recente (nulo = nunca treinou).
+     */
+    fun treinoDoDia(treinos: List<Treino>, diaSemana: Int, ultimoTreinoId: String?): Sugestao? {
+        if (treinos.isEmpty()) return null
+        treinos.firstOrNull { diaSemana in it.diasSemana }?.let { return Sugestao(it, Motivo.AGENDADO) }
+        val ultimo = treinos.indexOfFirst { it.id != null && it.id == ultimoTreinoId }
+        val proximo = if (ultimo < 0) treinos.first() else treinos[(ultimo + 1) % treinos.size]
+        return Sugestao(proximo, Motivo.PROXIMO_DA_SEQUENCIA)
+    }
+}

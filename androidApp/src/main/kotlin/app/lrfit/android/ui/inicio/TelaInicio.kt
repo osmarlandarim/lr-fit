@@ -1,10 +1,10 @@
 package app.lrfit.android.ui.inicio
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -12,29 +12,50 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import app.lrfit.android.ui.LrFitTheme
-import app.lrfit.shared.domain.MapaMuscular
+import app.lrfit.android.ui.Formatos
+import app.lrfit.android.ui.auth.Mensagem
+import app.lrfit.android.ui.treino.DadosTreino
+import app.lrfit.android.ui.treino.TreinoUiState
+import app.lrfit.shared.domain.Agenda
+import app.lrfit.shared.domain.DiasSemana
+import app.lrfit.shared.domain.Treino
 import app.lrfit.shared.domain.UltimaCarga
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
-/**
- * Tela inicial provisoria: mostra o treino do dia com a carga da ultima vez (RF04)
- * e o mapa muscular da ultima sessao (RF14), usando dados de exemplo.
- * Sera ligada ao banco local e ao Supabase nas proximas etapas.
- */
+class AcoesInicio(
+    val aoSair: () -> Unit,
+    val aoRecarregar: () -> Unit,
+    val aoEditarFicha: () -> Unit,
+    val aoIniciar: (Treino) -> Unit,
+    val aoContinuar: () -> Unit,
+)
+
+/** Inicio do app logado: treino de hoje, demais treinos da ficha e treino em andamento. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TelaInicio(email: String?, aoSair: () -> Unit) {
+fun TelaInicio(
+    email: String?,
+    estado: TreinoUiState,
+    iniciando: Boolean,
+    erroAoIniciar: String?,
+    acoes: AcoesInicio,
+) {
     Scaffold(
         topBar = {
             TopAppBar(
@@ -42,89 +63,162 @@ fun TelaInicio(email: String?, aoSair: () -> Unit) {
                     Column {
                         Text("LR-FIT")
                         if (email != null) {
-                            Text(
-                                email,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            Text(email, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 },
-                actions = { TextButton(onClick = aoSair) { Text("Sair") } },
+                actions = { TextButton(onClick = acoes.aoSair) { Text("Sair") } },
             )
         },
     ) { padding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            item {
-                Text("Treino de hoje", style = MaterialTheme.typography.titleLarge)
-                Text(
-                    "Treino B — Costas e bíceps",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+        val dados = estado.dados
+        when {
+            estado.carregando && dados == null -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
             }
-            items(DadosExemplo.treinoDeHoje) { exercicio ->
-                val ultima = UltimaCarga.buscar(DadosExemplo.historico, exercicio.id)
-                val sugestao = UltimaCarga.sugestao(ultima, 1)
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text(exercicio.nome, style = MaterialTheme.typography.titleMedium)
+            dados == null -> Column(
+                Modifier.fillMaxSize().padding(padding).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Mensagem(estado.erro ?: "Não foi possível carregar.", erro = true)
+                Button(onClick = acoes.aoRecarregar) { Text("Tentar de novo") }
+            }
+            else -> Conteudo(dados, iniciando, erroAoIniciar ?: estado.erro, acoes, Modifier.padding(padding))
+        }
+    }
+}
+
+@Composable
+private fun Conteudo(dados: DadosTreino, iniciando: Boolean, erro: String?, acoes: AcoesInicio, modifier: Modifier) {
+    val ficha = dados.ficha
+    val sugestao = dados.treinoDoDia
+    val aberta = dados.sessaoAberta
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (erro != null) item { Mensagem(erro, erro = true) }
+
+        if (aberta != null) {
+            item {
+                val treino = ficha?.treinos?.firstOrNull { it.id == aberta.treinoId }
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Treino em andamento", style = MaterialTheme.typography.titleMedium)
                         Text(
-                            text = sugestao?.let { (kg, reps) -> "Última: ${formatarKg(kg)} × $reps" }
-                                ?: "Primeira vez neste exercício",
+                            "${treino?.let { "Treino ${it.nome}" } ?: "Treino"} · começou às ${hora(aberta.inicioMillis)} · " +
+                                "${aberta.series.size} séries feitas",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Button(onClick = acoes.aoContinuar) { Text("Continuar treino") }
+                    }
+                }
+            }
+        }
+
+        if (ficha == null) {
+            item {
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Monte sua ficha", style = MaterialTheme.typography.titleLarge)
+                        Text(
+                            "Cadastre os treinos (A, B, C…) com os exercícios, séries e repetições da sua treinadora. " +
+                                "A importação do PDF da ficha chega em breve.",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Button(onClick = acoes.aoEditarFicha) { Text("Criar ficha") }
+                    }
+                }
+            }
+        } else {
+            if (sugestao != null && aberta == null) {
+                item {
+                    Column {
+                        Text("Treino de hoje", style = MaterialTheme.typography.titleLarge)
+                        Text(
+                            when (sugestao.motivo) {
+                                Agenda.Motivo.AGENDADO -> "Marcado para hoje"
+                                Agenda.Motivo.PROXIMO_DA_SEQUENCIA -> "Próximo da sequência"
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
+                item { CartaoTreinoDoDia(sugestao.treino, dados, iniciando, acoes) }
             }
-            item {
-                Button(onClick = { /* Proxima etapa: iniciar sessao (RF06) */ }, Modifier.fillMaxWidth()) {
-                    Text("Iniciar treino")
+
+            val outros = if (aberta != null) ficha.treinos else ficha.treinos.filter { it.id != sugestao?.treino?.id }
+            if (outros.isNotEmpty()) {
+                item { Text(if (aberta != null) "Treinos da ficha" else "Outros treinos", style = MaterialTheme.typography.titleLarge) }
+                items(outros, key = { it.id ?: it.nome }) { treino ->
+                    Card(Modifier.fillMaxWidth()) {
+                        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Treino ${treino.nome}", style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    listOf("${treino.itens.size} exercícios", DiasSemana.resumo(treino.diasSemana))
+                                        .filter { it.isNotEmpty() }.joinToString(" · "),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            if (aberta == null) {
+                                OutlinedButton(onClick = { acoes.aoIniciar(treino) }, enabled = !iniciando) { Text("Iniciar") }
+                            }
+                        }
+                    }
                 }
             }
+
             item {
-                Spacer(Modifier.padding(4.dp))
-                Text("Músculos do último treino", style = MaterialTheme.typography.titleLarge)
+                OutlinedButton(onClick = acoes.aoEditarFicha, modifier = Modifier.fillMaxWidth()) {
+                    Text("Editar ficha (${ficha.nome})")
+                }
             }
-            val ultimaSessao = DadosExemplo.historico.maxBy { it.inicioMillis }
-            items(MapaMuscular.calcular(ultimaSessao.series, DadosExemplo.catalogo)) { carga ->
-                LinhaMusculo(
-                    nome = DadosExemplo.nomeMusculo(carga.musculoId),
-                    series = carga.series,
-                    nivel = carga.nivel,
-                )
+
+            dados.historico.firstOrNull()?.let { ultima ->
+                item {
+                    val treino = ficha.treinos.firstOrNull { it.id == ultima.treinoId }
+                    Text(
+                        "Último treino: ${treino?.let { "Treino ${it.nome}" } ?: "treino"} em ${data(ultima.inicioMillis)} · " +
+                            "${ultima.series.size} séries · ${Formatos.kg(ultima.volumeTotalKg)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun LinhaMusculo(nome: String, series: Double, nivel: Int) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(nome, style = MaterialTheme.typography.bodyLarge)
-            Text("${formatarSeries(series)} séries", style = MaterialTheme.typography.bodyMedium)
+private fun CartaoTreinoDoDia(treino: Treino, dados: DadosTreino, iniciando: Boolean, acoes: AcoesInicio) {
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Treino ${treino.nome}", style = MaterialTheme.typography.headlineSmall)
+            treino.itens.forEach { item ->
+                val ultima = UltimaCarga.buscar(dados.historico, item.exercicioId)?.series?.firstOrNull()
+                Row(Modifier.fillMaxWidth()) {
+                    Text(dados.catalogo.nomeExercicio(item.exercicioId), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        ultima?.let { "Última: ${Formatos.cargaReps(it.pesoKg, it.reps)}" } ?: "${item.series} × ${item.repsAlvo ?: "—"}",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+            Button(
+                onClick = { acoes.aoIniciar(treino) },
+                enabled = !iniciando,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            ) {
+                Text(if (iniciando) "Iniciando…" else "Iniciar treino")
+            }
         }
-        LinearProgressIndicator(
-            progress = { nivel / MapaMuscular.NIVEIS.toFloat() },
-            modifier = Modifier.fillMaxWidth(),
-        )
     }
 }
 
-private fun formatarKg(kg: Double): String =
-    if (kg % 1.0 == 0.0) "${kg.toInt()} kg" else "${kg.toString().replace('.', ',')} kg"
-
-private fun formatarSeries(s: Double): String =
-    if (s % 1.0 == 0.0) s.toInt().toString() else s.toString().replace('.', ',')
-
-@Preview(showBackground = true)
-@Composable
-private fun TelaInicioPreview() {
-    LrFitTheme { TelaInicio(email = "ana@exemplo.com", aoSair = {}) }
-}
+private val ptBr = Locale.forLanguageTag("pt-BR")
+private fun hora(millis: Long) = DateTimeFormatter.ofPattern("HH:mm", ptBr).format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()))
+private fun data(millis: Long) = DateTimeFormatter.ofPattern("dd/MM", ptBr).format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()))

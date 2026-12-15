@@ -40,6 +40,10 @@ data class Serie(
     val feitaEmMillis: Long,
     /** Exercicio que estava na ficha, quando houve troca (RF03). Nulo = sem troca. */
     val exercicioPrevistoId: String? = null,
+    /** Id no banco (nulo enquanto nao foi salva). */
+    val id: String? = null,
+    /** A serie bateu algum recorde pessoal quando foi feita (RF04). */
+    val recorde: Boolean = false,
 ) {
     val volumeKg: Double get() = pesoKg * reps
 }

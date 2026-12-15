@@ -1,0 +1,141 @@
+package app.lrfit.android.ui.ficha
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import app.lrfit.android.R
+import app.lrfit.android.ui.auth.BotaoPrincipal
+import app.lrfit.android.ui.auth.Mensagem
+import app.lrfit.shared.domain.Equipamento
+import app.lrfit.shared.treino.Catalogo
+
+private val NOMES_EQUIPAMENTO = linkedMapOf(
+    Equipamento.HALTER to "Halter",
+    Equipamento.BARRA to "Barra",
+    Equipamento.MAQUINA to "Máquina",
+    Equipamento.CABO to "Cabo / polia",
+    Equipamento.PESO_CORPORAL to "Peso do corpo",
+    Equipamento.KETTLEBELL to "Kettlebell",
+    Equipamento.OUTRO to "Outro",
+)
+
+/** RF01 — Cadastro de um exercicio que nao esta no catalogo. Fica so na conta da usuaria. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TelaNovoExercicio(
+    ui: NovoExercicioUi,
+    catalogo: Catalogo,
+    vm: EditorFichaViewModel,
+    aoSalvar: () -> Unit,
+) {
+    BackHandler(onBack = vm::fecharNovoExercicio)
+    val musculos = catalogo.musculos.values.sortedBy { it.nome }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Novo exercício") },
+                navigationIcon = {
+                    IconButton(onClick = vm::fecharNovoExercicio) {
+                        Icon(painterResource(R.drawable.ic_voltar), contentDescription = "Voltar")
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        Column(
+            Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (ui.erro != null) Mensagem(ui.erro, erro = true)
+
+            OutlinedTextField(
+                value = ui.nome,
+                onValueChange = { t -> vm.editarNovoExercicio { it.copy(nome = t.take(80)) } },
+                label = { Text("Nome do exercício") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            Text("Músculo principal", style = MaterialTheme.typography.titleSmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                musculos.forEach { m ->
+                    FilterChip(
+                        selected = ui.musculoPrincipal == m.id,
+                        onClick = {
+                            vm.editarNovoExercicio { it.copy(musculoPrincipal = m.id, secundarios = it.secundarios - m.id) }
+                        },
+                        label = { Text(m.nome) },
+                    )
+                }
+            }
+
+            Text("Músculos secundários (opcional)", style = MaterialTheme.typography.titleSmall)
+            Text(
+                "Ajudam a mostrar os músculos trabalhados no resumo do treino.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                musculos.filter { it.id != ui.musculoPrincipal }.forEach { m ->
+                    FilterChip(
+                        selected = m.id in ui.secundarios,
+                        onClick = {
+                            vm.editarNovoExercicio {
+                                it.copy(secundarios = if (m.id in it.secundarios) it.secundarios - m.id else it.secundarios + m.id)
+                            }
+                        },
+                        label = { Text(m.nome) },
+                    )
+                }
+            }
+
+            Text("Equipamento", style = MaterialTheme.typography.titleSmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NOMES_EQUIPAMENTO.forEach { (eq, nome) ->
+                    FilterChip(selected = ui.equipamento == eq, onClick = { vm.alterarEquipamento(eq) }, label = { Text(nome) })
+                }
+            }
+
+            OutlinedTextField(
+                value = ui.incrementoTexto,
+                onValueChange = { t ->
+                    if (t.length <= 5 && t.all { it.isDigit() || it == ',' || it == '.' }) {
+                        vm.editarNovoExercicio { it.copy(incrementoTexto = t) }
+                    }
+                },
+                label = { Text("Incremento de peso (kg)") },
+                supportingText = { Text("Quanto os botões − e + mudam o peso durante o treino.") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            BotaoPrincipal(texto = "Salvar e adicionar ao treino", carregando = ui.salvando, aoClicar = aoSalvar)
+        }
+    }
+}
