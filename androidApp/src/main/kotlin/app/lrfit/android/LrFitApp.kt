@@ -7,6 +7,8 @@ import app.lrfit.android.sync.SincronizacaoWorker
 import app.lrfit.shared.auth.AuthRepositorio
 import app.lrfit.shared.auth.SupabaseAuthRepositorio
 import app.lrfit.shared.db.BancoLrFit
+import app.lrfit.shared.perfil.PerfilRepositorio
+import app.lrfit.shared.perfil.SupabasePerfilRemoto
 import app.lrfit.shared.supabase.LinksApp
 import app.lrfit.shared.supabase.criarClienteSupabase
 import app.lrfit.shared.treino.Sincronizador
@@ -49,6 +51,10 @@ class LrFitApp : Application() {
             aoMudar = { SincronizacaoWorker.agendar(this) },
             agora = System::currentTimeMillis,
         )
+    }
+
+    val perfilRepositorio: PerfilRepositorio by lazy {
+        PerfilRepositorio(SupabasePerfilRemoto(supabase), banco, usuarioId, System::currentTimeMillis)
     }
 
     val sincronizador: Sincronizador by lazy { Sincronizador(remoto, banco, usuarioId) }

@@ -39,20 +39,18 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 class AcoesInicio(
-    val aoSair: () -> Unit,
     val aoRecarregar: () -> Unit,
     val aoEditarFicha: () -> Unit,
     val aoIniciar: (Treino) -> Unit,
     val aoContinuar: () -> Unit,
-    val aoHistorico: () -> Unit,
-    val aoEvolucao: () -> Unit,
 )
 
 /** Inicio do app logado: treino de hoje, demais treinos da ficha e treino em andamento. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TelaInicio(
-    email: String?,
+    /** Saudacao com o nome, quando informado no perfil. */
+    subtitulo: String?,
     estado: TreinoUiState,
     iniciando: Boolean,
     erroAoIniciar: String?,
@@ -64,12 +62,11 @@ fun TelaInicio(
                 title = {
                     Column {
                         Text("LR-FIT")
-                        if (email != null) {
-                            Text(email, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (subtitulo != null) {
+                            Text(subtitulo, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 },
-                actions = { TextButton(onClick = acoes.aoSair) { Text("Sair") } },
             )
         },
     ) { padding ->
@@ -172,13 +169,6 @@ private fun Conteudo(dados: DadosTreino, pendentes: Long, iniciando: Boolean, er
                             }
                         }
                     }
-                }
-            }
-
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = acoes.aoHistorico, modifier = Modifier.weight(1f)) { Text("Histórico") }
-                    OutlinedButton(onClick = acoes.aoEvolucao, modifier = Modifier.weight(1f)) { Text("Evolução") }
                 }
             }
 

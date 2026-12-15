@@ -1,34 +1,52 @@
 package app.lrfit.android.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.lrfit.android.R
 import app.lrfit.android.ui.auth.AuthViewModel
 import app.lrfit.android.ui.auth.TelaAuth
 import app.lrfit.android.ui.auth.TelasAuth
 import app.lrfit.android.ui.auth.acoes
-import app.lrfit.android.ui.ficha.EditorFichaViewModel
-import app.lrfit.android.ui.ficha.TelaEditarFicha
 import app.lrfit.android.ui.evolucao.Periodo
 import app.lrfit.android.ui.evolucao.TelaEvolucao
+import app.lrfit.android.ui.ficha.EditorFichaViewModel
+import app.lrfit.android.ui.ficha.TelaEditarFicha
 import app.lrfit.android.ui.historico.TelaDetalheSessao
 import app.lrfit.android.ui.historico.TelaHistorico
 import app.lrfit.android.ui.inicio.AcoesInicio
 import app.lrfit.android.ui.inicio.TelaInicio
+import app.lrfit.android.ui.perfil.AcoesPerfil
+import app.lrfit.android.ui.perfil.PerfilViewModel
+import app.lrfit.android.ui.perfil.TelaEditarPerfil
+import app.lrfit.android.ui.perfil.TelaMedidas
+import app.lrfit.android.ui.perfil.TelaPerfil
+import app.lrfit.android.ui.perfil.TelaRegistrarMedida
 import app.lrfit.android.ui.sessao.SessaoViewModel
 import app.lrfit.android.ui.sessao.TelaResumo
 import app.lrfit.android.ui.sessao.TelaSessao
+import app.lrfit.android.ui.treino.Aba
 import app.lrfit.android.ui.treino.Rota
 import app.lrfit.android.ui.treino.TreinoViewModel
+import app.lrfit.android.ui.treino.aba
 import app.lrfit.shared.auth.EstadoSessao
 import app.lrfit.shared.domain.Evolucao
 import java.time.YearMonth
@@ -40,6 +58,7 @@ fun AppRaiz(
     treinoViewModel: TreinoViewModel,
     editorViewModel: EditorFichaViewModel,
     sessaoViewModel: SessaoViewModel,
+    perfilViewModel: PerfilViewModel,
 ) {
     val sessao by authViewModel.sessao.collectAsStateWithLifecycle()
     val ui by authViewModel.ui.collectAsStateWithLifecycle()
@@ -52,106 +71,225 @@ fun AppRaiz(
         logado != null -> {
             LaunchedEffect(logado.usuarioId) {
                 treinoViewModel.usuarioLogado(logado.usuarioId)
+                perfilViewModel.usuarioLogado(logado.usuarioId)
             }
-            AppLogado(logado.email, authViewModel, treinoViewModel, editorViewModel, sessaoViewModel)
+            AppLogado(logado.email, AppVms(authViewModel, treinoViewModel, editorViewModel, sessaoViewModel, perfilViewModel))
         }
         else -> TelasAuth(ui, authViewModel.acoes())
     }
 }
 
-@Composable
-private fun AppLogado(
-    email: String?,
-    authViewModel: AuthViewModel,
-    treinoViewModel: TreinoViewModel,
-    editorViewModel: EditorFichaViewModel,
-    sessaoViewModel: SessaoViewModel,
-) {
-    val treinoUi by treinoViewModel.ui.collectAsStateWithLifecycle()
-    val editorUi by editorViewModel.ui.collectAsStateWithLifecycle()
-    val sessaoUi by sessaoViewModel.ui.collectAsStateWithLifecycle()
-    val dados = treinoUi.dados
-    // Escolhas das telas de historico/evolucao, mantidas ao ir e voltar entre elas
-    var mesHistorico by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
-    var historicoEmLista by rememberSaveable { mutableStateOf(false) }
-    var metrica by rememberSaveable { mutableStateOf(Evolucao.Metrica.CARGA) }
-    var periodo by rememberSaveable { mutableStateOf(Periodo.MESES_3) }
+private class AppVms(
+    val auth: AuthViewModel,
+    val treino: TreinoViewModel,
+    val editor: EditorFichaViewModel,
+    val sessao: SessaoViewModel,
+    val perfil: PerfilViewModel,
+)
 
-    when (val rota = treinoUi.rota) {
+/** Escolhas das telas de historico/evolucao, mantidas ao trocar de tela. */
+private class Escolhas(
+    val mesHistorico: MutableState<String>,
+    val historicoEmLista: MutableState<Boolean>,
+    val metrica: MutableState<Evolucao.Metrica>,
+    val periodo: MutableState<Periodo>,
+)
+
+private val ABAS = listOf(
+    Triple(Aba.INICIO, "Início", R.drawable.ic_inicio),
+    Triple(Aba.HISTORICO, "Histórico", R.drawable.ic_calendario),
+    Triple(Aba.EVOLUCAO, "Evolução", R.drawable.ic_grafico),
+    Triple(Aba.PERFIL, "Perfil", R.drawable.ic_perfil),
+)
+
+private fun Aba.rota(): Rota = when (this) {
+    Aba.INICIO -> Rota.Inicio
+    Aba.HISTORICO -> Rota.Historico
+    Aba.EVOLUCAO -> Rota.Evolucao(null, Rota.Inicio)
+    Aba.PERFIL -> Rota.Perfil
+}
+
+@Composable
+private fun AppLogado(email: String?, vms: AppVms) {
+    val treinoUi by vms.treino.ui.collectAsStateWithLifecycle()
+    val escolhas = Escolhas(
+        mesHistorico = rememberSaveable { mutableStateOf(YearMonth.now().toString()) },
+        historicoEmLista = rememberSaveable { mutableStateOf(false) },
+        metrica = rememberSaveable { mutableStateOf(Evolucao.Metrica.CARGA) },
+        periodo = rememberSaveable { mutableStateOf(Periodo.MESES_3) },
+    )
+    val rota = treinoUi.rota
+    val aba = rota.aba
+    if (aba == null) {
+        Tela(rota, email, vms, escolhas)
+        return
+    }
+    // Abas principais com a barra de navegacao inferior (padrao Material 3)
+    Scaffold(
+        bottomBar = {
+            NavigationBar {
+                ABAS.forEach { (a, rotulo, icone) ->
+                    NavigationBarItem(
+                        selected = a == aba,
+                        onClick = {
+                            if (a == Aba.HISTORICO && aba != Aba.HISTORICO) escolhas.mesHistorico.value = YearMonth.now().toString()
+                            vms.treino.irPara(a.rota())
+                        },
+                        icon = { Icon(painterResource(icone), contentDescription = null) },
+                        label = { Text(rotulo) },
+                    )
+                }
+            }
+        },
+    ) { padding ->
+        Box(Modifier.padding(padding).consumeWindowInsets(padding)) {
+            Tela(rota, email, vms, escolhas)
+        }
+    }
+}
+
+@Composable
+private fun Tela(rota: Rota, email: String?, vms: AppVms, escolhas: Escolhas) {
+    val treinoUi by vms.treino.ui.collectAsStateWithLifecycle()
+    val editorUi by vms.editor.ui.collectAsStateWithLifecycle()
+    val sessaoUi by vms.sessao.ui.collectAsStateWithLifecycle()
+    val perfilUi by vms.perfil.ui.collectAsStateWithLifecycle()
+    val dados = treinoUi.dados
+    val perfil = perfilUi.dados
+    var mesHistorico by escolhas.mesHistorico
+    var historicoEmLista by escolhas.historicoEmLista
+    var metrica by escolhas.metrica
+    var periodo by escolhas.periodo
+    val irPara: (Rota) -> Unit = vms.treino::irPara
+    val irParaInicio = { irPara(Rota.Inicio) }
+
+    when (rota) {
         Rota.Inicio -> TelaInicio(
-            email = email,
+            subtitulo = perfil?.perfil?.nome?.trim()?.takeIf { it.isNotEmpty() }?.let { "Olá, ${it.substringBefore(' ')}" },
             estado = treinoUi,
             iniciando = sessaoUi.iniciando,
             erroAoIniciar = sessaoUi.erro.takeIf { sessaoUi.sessaoId == null },
             acoes = AcoesInicio(
-                aoSair = {
-                    sessaoViewModel.encerrar()
-                    authViewModel.sair()
-                },
-                aoRecarregar = treinoViewModel::recarregar,
+                aoRecarregar = vms.treino::recarregar,
                 aoEditarFicha = {
-                    editorViewModel.abrir(dados?.ficha)
-                    treinoViewModel.irPara(Rota.EditarFicha)
+                    vms.editor.abrir(dados?.ficha)
+                    irPara(Rota.EditarFicha)
                 },
                 aoIniciar = { treino ->
-                    if (dados != null) sessaoViewModel.iniciar(treino, dados) { treinoViewModel.irPara(Rota.Sessao) }
+                    if (dados != null) vms.sessao.iniciar(treino, dados) { irPara(Rota.Sessao) }
                 },
                 aoContinuar = {
                     val aberta = dados?.sessaoAberta
                     if (aberta != null) {
                         // Se a sessao ainda esta na memoria, volta para ela sem remontar.
-                        if (sessaoUi.sessaoId != aberta.id) sessaoViewModel.retomar(aberta, dados)
-                        treinoViewModel.irPara(Rota.Sessao)
+                        if (sessaoUi.sessaoId != aberta.id) vms.sessao.retomar(aberta, dados)
+                        irPara(Rota.Sessao)
                     }
                 },
-                aoHistorico = {
-                    mesHistorico = YearMonth.now().toString()
-                    treinoViewModel.irPara(Rota.Historico)
-                },
-                aoEvolucao = { treinoViewModel.irPara(Rota.Evolucao(null, Rota.Inicio)) },
             ),
         )
         Rota.Historico -> if (dados == null) Carregando() else TelaHistorico(
             dados = dados,
+            metaSemanal = perfil?.perfil?.metaTreinosSemana,
             mes = YearMonth.parse(mesHistorico),
             aoMudarMes = { mesHistorico = it.toString() },
             emLista = historicoEmLista,
             aoMudarModo = { historicoEmLista = it },
-            aoAbrirSessao = { treinoViewModel.irPara(Rota.DetalheSessao(it, Rota.Historico)) },
-            aoVoltar = { treinoViewModel.irPara(Rota.Inicio) },
+            aoAbrirSessao = { irPara(Rota.DetalheSessao(it, Rota.Historico)) },
+            aoVoltar = irParaInicio,
+            mostrarVoltar = false,
         )
         is Rota.DetalheSessao -> {
             val sessao = dados?.historico?.firstOrNull { it.id == rota.sessaoId }
             if (dados == null || sessao == null) {
-                LaunchedEffect(rota) { if (dados != null) treinoViewModel.irPara(rota.voltar) }
+                LaunchedEffect(rota) { if (dados != null) irPara(rota.voltar) }
                 Carregando()
             } else {
                 TelaDetalheSessao(
                     sessao = sessao,
                     dados = dados,
-                    aoAbrirExercicio = { treinoViewModel.irPara(Rota.Evolucao(it, rota)) },
-                    aoVoltar = { treinoViewModel.irPara(rota.voltar) },
+                    aoAbrirExercicio = { irPara(Rota.Evolucao(it, rota)) },
+                    aoVoltar = { irPara(rota.voltar) },
                 )
             }
         }
         is Rota.Evolucao -> if (dados == null) Carregando() else TelaEvolucao(
             dados = dados,
+            medidas = perfil?.medidas.orEmpty(),
             exercicioId = rota.exercicioId,
             metrica = metrica,
             aoMudarMetrica = { metrica = it },
             periodo = periodo,
             aoMudarPeriodo = { periodo = it },
-            aoAbrirExercicio = { treinoViewModel.irPara(Rota.Evolucao(it, rota)) },
-            aoAbrirSessao = { treinoViewModel.irPara(Rota.DetalheSessao(it, rota)) },
-            aoVoltar = { treinoViewModel.irPara(rota.voltar) },
+            aoAbrirExercicio = { irPara(Rota.Evolucao(it, rota)) },
+            aoAbrirSessao = { irPara(Rota.DetalheSessao(it, rota)) },
+            aoAbrirMedidas = { irPara(Rota.Medidas(rota)) },
+            aoVoltar = { irPara(rota.voltar) },
+            mostrarVoltar = rota.aba == null,
+        )
+        Rota.Perfil -> TelaPerfil(
+            email = email,
+            ui = perfilUi,
+            acoes = AcoesPerfil(
+                aoEditar = {
+                    vms.perfil.limparErroAoSalvar()
+                    if (perfil != null && !perfil.offline) irPara(Rota.EditarPerfil)
+                },
+                aoRegistrarMedida = {
+                    vms.perfil.limparErroAoSalvar()
+                    irPara(Rota.RegistrarMedida(null, Rota.Perfil))
+                },
+                aoVerMedidas = { irPara(Rota.Medidas(Rota.Perfil)) },
+                aoRecarregar = vms.perfil::recarregar,
+                aoSair = {
+                    vms.sessao.encerrar()
+                    vms.treino.irPara(Rota.Inicio)
+                    vms.auth.sair()
+                },
+            ),
+        )
+        Rota.EditarPerfil -> if (perfil == null) Carregando() else TelaEditarPerfil(
+            perfil = perfil.perfil,
+            salvando = perfilUi.salvando,
+            erro = perfilUi.erroAoSalvar,
+            aoSalvar = { novo ->
+                vms.perfil.salvarPerfil(novo) { anterior ->
+                    // O descanso padrao e lido junto com os dados do treino.
+                    if (anterior.descansoPadraoS != novo.descansoPadraoS) vms.treino.recarregar()
+                    irPara(Rota.Perfil)
+                }
+            },
+            aoVoltar = { irPara(Rota.Perfil) },
+        )
+        is Rota.Medidas -> if (perfil == null) Carregando() else TelaMedidas(
+            medidas = perfil.medidas,
+            podeAlterar = !perfil.offline,
+            aoRegistrar = {
+                vms.perfil.limparErroAoSalvar()
+                irPara(Rota.RegistrarMedida(null, rota))
+            },
+            aoAbrir = { id ->
+                vms.perfil.limparErroAoSalvar()
+                irPara(Rota.RegistrarMedida(id, rota))
+            },
+            aoVoltar = { irPara(rota.voltar) },
+        )
+        is Rota.RegistrarMedida -> if (perfil == null) Carregando() else TelaRegistrarMedida(
+            existente = rota.medidaId?.let { id -> perfil.medidas.firstOrNull { it.id == id } },
+            novoId = vms.perfil::novoIdMedida,
+            salvando = perfilUi.salvando,
+            erro = perfilUi.erroAoSalvar,
+            aoSalvar = { m -> vms.perfil.salvarMedida(m) { irPara(rota.voltar) } },
+            aoApagar = { id -> vms.perfil.apagarMedida(id) { irPara(rota.voltar) } },
+            aoVoltar = { irPara(rota.voltar) },
         )
         Rota.EditarFicha -> if (dados == null) Carregando() else TelaEditarFicha(
             ui = editorUi,
             catalogo = dados.catalogo,
-            vm = editorViewModel,
-            aoSalvar = { treinoViewModel.voltarAoInicio(recarregar = true) },
-            aoVoltar = { treinoViewModel.voltarAoInicio(recarregar = false) },
-            aoCriarExercicio = treinoViewModel::adicionarAoCatalogo,
+            vm = vms.editor,
+            aoSalvar = { vms.treino.voltarAoInicio(recarregar = true) },
+            aoVoltar = { vms.treino.voltarAoInicio(recarregar = false) },
+            aoCriarExercicio = vms.treino::adicionarAoCatalogo,
         )
         Rota.Sessao -> {
             val resumo = sessaoUi.resumo
@@ -162,15 +300,15 @@ private fun AppLogado(
                     resumo = resumo,
                     catalogo = dados.catalogo,
                     aoConcluir = {
-                        sessaoViewModel.encerrar()
-                        treinoViewModel.voltarAoInicio(recarregar = true)
+                        vms.sessao.encerrar()
+                        vms.treino.voltarAoInicio(recarregar = true)
                     },
                 )
                 else -> TelaSessao(
                     ui = sessaoUi,
                     dados = dados,
-                    vm = sessaoViewModel,
-                    aoSair = { treinoViewModel.voltarAoInicio(recarregar = true) },
+                    vm = vms.sessao,
+                    aoSair = { vms.treino.voltarAoInicio(recarregar = true) },
                 )
             }
         }

@@ -48,7 +48,25 @@ sealed interface Rota {
     data class DetalheSessao(val sessaoId: String, val voltar: Rota) : Rota
     /** Evolucao geral (exercicioId nulo) ou de um exercicio. */
     data class Evolucao(val exercicioId: String?, val voltar: Rota) : Rota
+    data object Perfil : Rota
+    data object EditarPerfil : Rota
+    data class Medidas(val voltar: Rota) : Rota
+    /** Novo registro (medidaId nulo) ou edicao. */
+    data class RegistrarMedida(val medidaId: String?, val voltar: Rota) : Rota
 }
+
+/** Abas da barra inferior. */
+enum class Aba { INICIO, HISTORICO, EVOLUCAO, PERFIL }
+
+/** Aba da rota, ou nulo para telas de detalhe (sem a barra inferior). */
+val Rota.aba: Aba?
+    get() = when (this) {
+        Rota.Inicio -> Aba.INICIO
+        Rota.Historico -> Aba.HISTORICO
+        is Rota.Evolucao -> Aba.EVOLUCAO.takeIf { exercicioId == null && voltar == Rota.Inicio }
+        Rota.Perfil -> Aba.PERFIL
+        else -> null
+    }
 
 data class TreinoUiState(
     val carregando: Boolean = true,

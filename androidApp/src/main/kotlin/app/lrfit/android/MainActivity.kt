@@ -11,6 +11,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import app.lrfit.android.descanso.TreinoService
 import app.lrfit.android.ui.AppRaiz
+import app.lrfit.android.ui.perfil.PerfilViewModel
 import app.lrfit.android.ui.LrFitTheme
 import app.lrfit.android.ui.auth.AuthViewModel
 import app.lrfit.android.ui.ficha.EditorFichaViewModel
@@ -30,6 +31,7 @@ class MainActivity : ComponentActivity() {
     private val treinoViewModel: TreinoViewModel by viewModels { TreinoViewModel.fabrica(app.treinoRepositorio) }
     private val editorViewModel: EditorFichaViewModel by viewModels { EditorFichaViewModel.fabrica(app.treinoRepositorio) }
     private val sessaoViewModel: SessaoViewModel by viewModels { SessaoViewModel.fabrica(app.treinoRepositorio, app.cronometro) }
+    private val perfilViewModel: PerfilViewModel by viewModels { PerfilViewModel.fabrica(app.perfilRepositorio) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -38,7 +40,7 @@ class MainActivity : ComponentActivity() {
         manterNotificacaoDoTreino()
         setContent {
             LrFitTheme {
-                AppRaiz(authViewModel, treinoViewModel, editorViewModel, sessaoViewModel)
+                AppRaiz(authViewModel, treinoViewModel, editorViewModel, sessaoViewModel, perfilViewModel)
             }
         }
     }

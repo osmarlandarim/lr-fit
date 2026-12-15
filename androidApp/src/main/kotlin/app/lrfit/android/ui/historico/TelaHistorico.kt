@@ -57,12 +57,15 @@ import java.time.YearMonth
 @Composable
 fun TelaHistorico(
     dados: DadosTreino,
+    /** Meta de treinos por semana (RF09); nula = qualquer semana com treino conta. */
+    metaSemanal: Int?,
     mes: YearMonth,
     aoMudarMes: (YearMonth) -> Unit,
     emLista: Boolean,
     aoMudarModo: (Boolean) -> Unit,
     aoAbrirSessao: (String) -> Unit,
     aoVoltar: () -> Unit,
+    mostrarVoltar: Boolean = true,
 ) {
     BackHandler(onBack = aoVoltar)
     Scaffold(
@@ -70,7 +73,9 @@ fun TelaHistorico(
             TopAppBar(
                 title = { Text("Histórico") },
                 navigationIcon = {
-                    IconButton(onClick = aoVoltar) { Icon(painterResource(R.drawable.ic_voltar), contentDescription = "Voltar") }
+                    if (mostrarVoltar) {
+                        IconButton(onClick = aoVoltar) { Icon(painterResource(R.drawable.ic_voltar), contentDescription = "Voltar") }
+                    }
                 },
             )
         },
@@ -135,7 +140,7 @@ fun TelaHistorico(
                     items(escolhidas, key = { it.id }) { s -> CartaoSessao(s, dados) { aoAbrirSessao(s.id) } }
                 }
                 item { Legenda(dados) }
-                item { Contadores(dados, mes) }
+                item { Contadores(dados, mes, metaSemanal) }
             }
         }
     }
@@ -252,16 +257,16 @@ private fun Legenda(dados: DadosTreino) {
 }
 
 @Composable
-private fun Contadores(dados: DadosTreino, mes: YearMonth) {
+private fun Contadores(dados: DadosTreino, mes: YearMonth, meta: Int?) {
     val inicio = Datas.inicio(mes.atDay(1))
     val fim = Datas.inicio(mes.plusMonths(1).atDay(1))
     val doMes = dados.historico.filter { it.inicioMillis in inicio until fim }
     val resumo = Evolucao.resumo(dados.historico, inicio, fim)
-    val seguidas = Evolucao.semanasSeguidas(dados.historico, System.currentTimeMillis(), Datas.inicioDaSemana)
+    val seguidas = Evolucao.semanasSeguidas(dados.historico, System.currentTimeMillis(), Datas.inicioDaSemana, minimo = meta ?: 1)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Numero("Treinos no mês", resumo.treinos.toString(), Modifier.weight(1f))
-            Numero("Semanas seguidas", seguidas.toString(), Modifier.weight(1f))
+            Numero(if (meta != null) "Semanas na meta" else "Semanas seguidas", seguidas.toString(), Modifier.weight(1f))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Numero("Volume no mês", Formatos.kg(resumo.volumeKg), Modifier.weight(1f))

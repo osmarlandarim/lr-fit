@@ -41,7 +41,12 @@ import app.lrfit.android.ui.Formatos
 import app.lrfit.android.ui.historico.Datas
 import app.lrfit.android.ui.sessao.Numero
 import app.lrfit.android.ui.treino.DadosTreino
+import app.lrfit.shared.domain.CampoMedida
+import app.lrfit.shared.domain.Corpo
 import app.lrfit.shared.domain.Evolucao
+import app.lrfit.shared.domain.Medida
+import app.lrfit.android.ui.perfil.formatarMedida
+import app.lrfit.android.ui.perfil.formatarVariacao
 import app.lrfit.shared.domain.Recordes
 import java.time.LocalDate
 import java.time.YearMonth
@@ -82,6 +87,8 @@ private fun Evolucao.Metrica.explicacao() = when (this) {
 @Composable
 fun TelaEvolucao(
     dados: DadosTreino,
+    /** Peso e medidas (RF09), para o grafico do peso corporal. */
+    medidas: List<Medida>,
     exercicioId: String?,
     metrica: Evolucao.Metrica,
     aoMudarMetrica: (Evolucao.Metrica) -> Unit,
@@ -89,7 +96,9 @@ fun TelaEvolucao(
     aoMudarPeriodo: (Periodo) -> Unit,
     aoAbrirExercicio: (String) -> Unit,
     aoAbrirSessao: (String) -> Unit,
+    aoAbrirMedidas: () -> Unit,
     aoVoltar: () -> Unit,
+    mostrarVoltar: Boolean = true,
 ) {
     BackHandler(onBack = aoVoltar)
     Scaffold(
@@ -97,14 +106,16 @@ fun TelaEvolucao(
             TopAppBar(
                 title = { Text(exercicioId?.let { dados.catalogo.nomeExercicio(it) } ?: "Evolução") },
                 navigationIcon = {
-                    IconButton(onClick = aoVoltar) { Icon(painterResource(R.drawable.ic_voltar), contentDescription = "Voltar") }
+                    if (mostrarVoltar) {
+                        IconButton(onClick = aoVoltar) { Icon(painterResource(R.drawable.ic_voltar), contentDescription = "Voltar") }
+                    }
                 },
             )
         },
     ) { padding ->
         val modifier = Modifier.fillMaxSize().padding(padding)
         if (exercicioId == null) {
-            VisaoGeral(dados, aoAbrirExercicio, modifier)
+            VisaoGeral(dados, medidas, aoAbrirExercicio, aoAbrirMedidas, modifier)
         } else {
             DoExercicio(dados, exercicioId, metrica, aoMudarMetrica, periodo, aoMudarPeriodo, aoAbrirSessao, modifier)
         }
@@ -112,7 +123,7 @@ fun TelaEvolucao(
 }
 
 @Composable
-private fun VisaoGeral(dados: DadosTreino, aoAbrirExercicio: (String) -> Unit, modifier: Modifier) {
+private fun VisaoGeral(dados: DadosTreino, medidas: List<Medida>, aoAbrirExercicio: (String) -> Unit, aoAbrirMedidas: () -> Unit, modifier: Modifier) {
     val historico = dados.historico
     val mes = YearMonth.now()
     val inicioMes = Datas.inicio(mes.atDay(1))
@@ -137,6 +148,7 @@ private fun VisaoGeral(dados: DadosTreino, aoAbrirExercicio: (String) -> Unit, m
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            item { PesoCorporal(medidas, aoAbrirMedidas) }
             return@LazyColumn
         }
         item { Text("Este mês", style = MaterialTheme.typography.titleLarge) }
@@ -154,6 +166,7 @@ private fun VisaoGeral(dados: DadosTreino, aoAbrirExercicio: (String) -> Unit, m
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        item { PesoCorporal(medidas, aoAbrirMedidas) }
 
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -335,6 +348,49 @@ private fun LinhaRecorde(rotulo: String, valor: String, marca: Evolucao.Marca, a
         Column(horizontalAlignment = Alignment.End) {
             Text(Formatos.cargaReps(marca.pesoKg, marca.reps), style = MaterialTheme.typography.bodyMedium)
             Text(Datas.formatar(marca.dataMillis, "dd/MM/yyyy"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** RF07 / RF15 — Peso corporal dos ultimos 6 meses, com a variacao no mes. */
+@Composable
+private fun PesoCorporal(medidas: List<Medida>, aoAbrirMedidas: () -> Unit) {
+    val hoje = LocalDate.now()
+    val pontos = Corpo.serie(medidas, CampoMedida.PESO, hoje.minusMonths(6).toString())
+    val atual = Corpo.atual(medidas, CampoMedida.PESO)
+    var escolhido by rememberSaveable(pontos.size) { mutableStateOf(pontos.lastIndex.takeIf { it >= 0 }) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Peso corporal", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            TextButton(onClick = aoAbrirMedidas) { Text(if (medidas.isEmpty()) "Registrar" else "Ver tudo") }
+        }
+        if (atual == null) {
+            Text(
+                "Registre seu peso no Perfil para acompanhar aqui.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            return@Column
+        }
+        val variacaoMes = Corpo.variacao(medidas, CampoMedida.PESO, hoje.minusDays(30).toString())
+        val p = escolhido?.let { pontos.getOrNull(it) }
+        Text(
+            listOfNotNull(
+                formatarMedida(CampoMedida.PESO, (p ?: (atual.first to atual.second)).second) +
+                    " em " + Datas.formatar(LocalDate.parse((p ?: atual).first), "dd/MM/yyyy"),
+                variacaoMes?.let { "${formatarVariacao(CampoMedida.PESO, it)} em 30 dias" },
+            ).joinToString(" · "),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        if (pontos.size >= 2) {
+            GraficoLinha(
+                valores = pontos.map { it.second },
+                rotulosX = Datas.formatar(LocalDate.parse(pontos.first().first), "dd/MM") to Datas.formatar(LocalDate.parse(pontos.last().first), "dd/MM"),
+                formatarY = { Formatos.numero(Math.round(it * 10) / 10.0) },
+                selecionado = escolhido,
+                aoSelecionar = { escolhido = it },
+                descricao = "Peso corporal: " + pontos.joinToString { "${it.first} ${Formatos.kg(it.second)}" },
+            )
         }
     }
 }
