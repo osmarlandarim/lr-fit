@@ -113,6 +113,33 @@ class MapaMuscularTest {
     }
 
     @Test
+    fun `separa series diretas e indiretas e lista os exercicios`() {
+        val series = listOf(
+            serie("puxada", 1, 40.0, 10),
+            serie("puxada", 2, 40.0, 10),
+            serie("rosca", 1, 20.0, 10),
+        )
+        val biceps = MapaMuscular.calcular(series, catalogo).first { it.musculoId == "biceps" }
+
+        assertEquals(1, biceps.seriesDiretas)
+        assertEquals(2, biceps.seriesIndiretas)
+        assertEquals(
+            listOf(MapaMuscular.Participacao("rosca", 1, true), MapaMuscular.Participacao("puxada", 2, false)),
+            biceps.exercicios,
+        )
+    }
+
+    @Test
+    fun `visao do periodo soma so as sessoes dentro dele`() {
+        val dentro = Sessao("s1", inicioMillis = 100, series = listOf(serie("rosca", 1, 20.0, 10)))
+        val fora = Sessao("s2", inicioMillis = 300, series = List(3) { serie("puxada", it + 1, 40.0, 10) })
+        val cargas = MapaMuscular.periodo(listOf(dentro, fora), 0, 200, catalogo)
+
+        assertEquals(listOf("biceps", "antebracos"), cargas.map { it.musculoId })
+        assertEquals(listOf("dorsais", "peitoral"), MapaMuscular.naoTrabalhados(cargas, listOf("biceps", "dorsais", "peitoral")))
+    }
+
+    @Test
     fun `sessao vazia ou exercicio desconhecido nao quebra`() {
         assertTrue(MapaMuscular.calcular(emptyList(), catalogo).isEmpty())
         assertTrue(MapaMuscular.calcular(listOf(serie("x", 1, 10.0, 10)), catalogo).isEmpty())

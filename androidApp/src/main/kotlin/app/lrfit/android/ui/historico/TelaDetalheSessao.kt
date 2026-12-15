@@ -28,6 +28,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import app.lrfit.android.R
 import app.lrfit.android.ui.Formatos
+import app.lrfit.android.ui.mapa.SecaoMapaMuscular
 import app.lrfit.android.ui.sessao.Numero
 import app.lrfit.android.ui.treino.DadosTreino
 import app.lrfit.shared.domain.Execucao
@@ -122,6 +123,11 @@ fun TelaDetalheSessao(
                         }
                     }
                 }
+            }
+            // RF14 — mesma figura do resumo do treino.
+            if (resumo.musculos.isNotEmpty()) {
+                item { Text("Músculos trabalhados", style = MaterialTheme.typography.titleLarge) }
+                item { SecaoMapaMuscular(resumo.musculos, dados.catalogo) }
             }
         }
     }

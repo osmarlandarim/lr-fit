@@ -9,11 +9,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -24,12 +22,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.lrfit.android.ui.Formatos
 import app.lrfit.shared.domain.Execucao
-import app.lrfit.shared.domain.MapaMuscular
+import app.lrfit.android.ui.mapa.SecaoMapaMuscular
 import app.lrfit.shared.treino.Catalogo
 
 /**
  * RF06 / RF14 — Resumo ao finalizar: duracao, exercicios, series, volume, recordes e
- * musculos trabalhados (por enquanto em lista; a figura do corpo vem depois).
+ * musculos trabalhados (figura do corpo + lista).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -68,21 +66,7 @@ fun TelaResumo(treinoNome: String, resumo: Execucao.Resumo, catalogo: Catalogo, 
             }
             if (resumo.musculos.isNotEmpty()) {
                 item { Text("Músculos trabalhados", style = MaterialTheme.typography.titleLarge) }
-                items(resumo.musculos) { carga ->
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(catalogo.nomeMusculo(carga.musculoId), style = MaterialTheme.typography.bodyLarge)
-                            Text(
-                                "${Formatos.numero(carga.series)} séries · ${Formatos.kg(carga.volumeKg)}",
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                        }
-                        LinearProgressIndicator(
-                            progress = { carga.nivel / MapaMuscular.NIVEIS.toFloat() },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                }
+                item { SecaoMapaMuscular(resumo.musculos, catalogo) }
             }
             item {
                 Button(onClick = aoConcluir, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Concluir") }

@@ -39,6 +39,8 @@ import androidx.compose.ui.unit.dp
 import app.lrfit.android.R
 import app.lrfit.android.ui.Formatos
 import app.lrfit.android.ui.historico.Datas
+import app.lrfit.android.ui.mapa.SecaoMapaMuscular
+import app.lrfit.shared.domain.MapaMuscular
 import app.lrfit.android.ui.sessao.Numero
 import app.lrfit.android.ui.treino.DadosTreino
 import app.lrfit.shared.domain.CampoMedida
@@ -186,6 +188,30 @@ private fun VisaoGeral(dados: DadosTreino, medidas: List<Medida>, aoAbrirExercic
                     aoSelecionar = { semanaEscolhida = it },
                     descricao = "Volume nas últimas 8 semanas: " + semanas.joinToString { Formatos.kg(it.volumeKg) },
                 )
+            }
+        }
+
+        // RF14 — Visao semanal dos musculos, na semana escolhida no grafico acima.
+        semanas.getOrNull(semanaEscolhida)?.let { s ->
+            item(key = "musculos-semana") {
+                val fim = Datas.inicio(Datas.dia(s.inicioSemanaMillis).plusWeeks(1))
+                val cargas = remember(historico, s.inicioSemanaMillis) {
+                    MapaMuscular.periodo(historico, s.inicioSemanaMillis, fim, dados.catalogo.exercicios)
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Músculos na semana", style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        "Semana de ${Datas.formatar(s.inicioSemanaMillis, "dd/MM")}; escolha outra no gráfico acima. " +
+                            "Ajuda a ver músculos esquecidos e desequilíbrios.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (cargas.isEmpty()) {
+                        Text("Nenhuma série nesta semana.", style = MaterialTheme.typography.bodyMedium)
+                    } else {
+                        SecaoMapaMuscular(cargas, dados.catalogo, mostrarNaoTrabalhados = true)
+                    }
+                }
             }
         }
 
