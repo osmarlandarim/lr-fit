@@ -44,6 +44,8 @@ class AcoesInicio(
     val aoEditarFicha: () -> Unit,
     val aoIniciar: (Treino) -> Unit,
     val aoContinuar: () -> Unit,
+    val aoHistorico: () -> Unit,
+    val aoEvolucao: () -> Unit,
 )
 
 /** Inicio do app logado: treino de hoje, demais treinos da ficha e treino em andamento. */
@@ -170,6 +172,13 @@ private fun Conteudo(dados: DadosTreino, pendentes: Long, iniciando: Boolean, er
                             }
                         }
                     }
+                }
+            }
+
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = acoes.aoHistorico, modifier = Modifier.weight(1f)) { Text("Histórico") }
+                    OutlinedButton(onClick = acoes.aoEvolucao, modifier = Modifier.weight(1f)) { Text("Evolução") }
                 }
             }
 

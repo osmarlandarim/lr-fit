@@ -1,0 +1,340 @@
+package app.lrfit.android.ui.evolucao
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.Card
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+import app.lrfit.android.R
+import app.lrfit.android.ui.Formatos
+import app.lrfit.android.ui.historico.Datas
+import app.lrfit.android.ui.sessao.Numero
+import app.lrfit.android.ui.treino.DadosTreino
+import app.lrfit.shared.domain.Evolucao
+import app.lrfit.shared.domain.Recordes
+import java.time.LocalDate
+import java.time.YearMonth
+
+enum class Periodo(val rotulo: String) {
+    SEMANAS_4("4 semanas"), MESES_3("3 meses"), MESES_6("6 meses"), ANO("1 ano"), TUDO("Tudo");
+
+    fun desdeMillis(): Long? {
+        val hoje = LocalDate.now()
+        val inicio = when (this) {
+            SEMANAS_4 -> hoje.minusWeeks(4)
+            MESES_3 -> hoje.minusMonths(3)
+            MESES_6 -> hoje.minusMonths(6)
+            ANO -> hoje.minusYears(1)
+            TUDO -> return null
+        }
+        return Datas.inicio(inicio)
+    }
+}
+
+private fun Evolucao.Metrica.rotulo() = when (this) {
+    Evolucao.Metrica.CARGA -> "Maior carga"
+    Evolucao.Metrica.VOLUME -> "Volume"
+    Evolucao.Metrica.UM_RM -> "1RM estimado"
+}
+
+private fun Evolucao.Metrica.explicacao() = when (this) {
+    Evolucao.Metrica.CARGA -> "Maior peso levantado em cada treino."
+    Evolucao.Metrica.VOLUME -> "Séries × repetições × peso, somando o treino."
+    Evolucao.Metrica.UM_RM -> "Carga máxima estimada para 1 repetição (fórmula de Epley)."
+}
+
+/**
+ * RF07 / RF15 — Evolucao. Sem exercicio escolhido: resumo do mes, volume por semana,
+ * recordes recentes e a lista de exercicios. Com exercicio: grafico, recordes e treinos.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TelaEvolucao(
+    dados: DadosTreino,
+    exercicioId: String?,
+    metrica: Evolucao.Metrica,
+    aoMudarMetrica: (Evolucao.Metrica) -> Unit,
+    periodo: Periodo,
+    aoMudarPeriodo: (Periodo) -> Unit,
+    aoAbrirExercicio: (String) -> Unit,
+    aoAbrirSessao: (String) -> Unit,
+    aoVoltar: () -> Unit,
+) {
+    BackHandler(onBack = aoVoltar)
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(exercicioId?.let { dados.catalogo.nomeExercicio(it) } ?: "Evolução") },
+                navigationIcon = {
+                    IconButton(onClick = aoVoltar) { Icon(painterResource(R.drawable.ic_voltar), contentDescription = "Voltar") }
+                },
+            )
+        },
+    ) { padding ->
+        val modifier = Modifier.fillMaxSize().padding(padding)
+        if (exercicioId == null) {
+            VisaoGeral(dados, aoAbrirExercicio, modifier)
+        } else {
+            DoExercicio(dados, exercicioId, metrica, aoMudarMetrica, periodo, aoMudarPeriodo, aoAbrirSessao, modifier)
+        }
+    }
+}
+
+@Composable
+private fun VisaoGeral(dados: DadosTreino, aoAbrirExercicio: (String) -> Unit, modifier: Modifier) {
+    val historico = dados.historico
+    val mes = YearMonth.now()
+    val inicioMes = Datas.inicio(mes.atDay(1))
+    val inicioAnterior = Datas.inicio(mes.minusMonths(1).atDay(1))
+    val atual = Evolucao.resumo(historico, inicioMes, Long.MAX_VALUE)
+    val anterior = Evolucao.resumo(historico, inicioAnterior, inicioMes)
+    val semanas = remember(historico) { Evolucao.volumeSemanal(historico, System.currentTimeMillis(), 8, Datas.inicioDaSemana) }
+    var semanaEscolhida by rememberSaveable { mutableStateOf(semanas.lastIndex) }
+    val feitos = remember(historico) { Evolucao.exerciciosFeitos(historico) }
+    val recentes = remember(historico) { Evolucao.recordesRecentes(historico, 5) }
+
+    LazyColumn(
+        modifier = modifier,
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (historico.isEmpty()) {
+            item {
+                Text(
+                    "Finalize alguns treinos para ver sua evolução aqui.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            return@LazyColumn
+        }
+        item { Text("Este mês", style = MaterialTheme.typography.titleLarge) }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Numero("Treinos", atual.treinos.toString(), Modifier.weight(1f))
+                Numero("Volume", Formatos.kg(atual.volumeKg), Modifier.weight(1f))
+                Numero("Recordes", atual.recordes.toString(), Modifier.weight(1f))
+            }
+        }
+        item {
+            Text(
+                "Mês passado: ${anterior.treinos} treinos · ${Formatos.kg(anterior.volumeKg)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Volume por semana", style = MaterialTheme.typography.titleLarge)
+                val s = semanas.getOrNull(semanaEscolhida)
+                if (s != null) {
+                    Text(
+                        "Semana de ${Datas.formatar(s.inicioSemanaMillis, "dd/MM")}: ${Formatos.kg(s.volumeKg)} · " +
+                            if (s.treinos == 1) "1 treino" else "${s.treinos} treinos",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                BarrasSemanais(
+                    valores = semanas.map { it.volumeKg },
+                    rotulosX = Datas.formatar(semanas.first().inicioSemanaMillis, "dd/MM") to "Esta semana",
+                    selecionado = semanaEscolhida,
+                    aoSelecionar = { semanaEscolhida = it },
+                    descricao = "Volume nas últimas 8 semanas: " + semanas.joinToString { Formatos.kg(it.volumeKg) },
+                )
+            }
+        }
+
+        if (recentes.isNotEmpty()) {
+            item { Text("Recordes recentes", style = MaterialTheme.typography.titleLarge) }
+            items(recentes, key = { "rec-${it.serie.id ?: (it.sessaoId + it.serie.exercicioId + it.serie.numero)}" }) { r ->
+                ListItem(
+                    leadingContent = {
+                        Icon(painterResource(R.drawable.ic_trofeu), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    },
+                    supportingContent = {
+                        Text("${Formatos.cargaReps(r.serie.pesoKg, r.serie.reps)} · ${Datas.formatar(r.dataMillis, "dd/MM/yyyy")}")
+                    },
+                    modifier = Modifier.clickable { aoAbrirExercicio(r.serie.exercicioId) },
+                ) {
+                    Text(dados.catalogo.nomeExercicio(r.serie.exercicioId))
+                }
+            }
+        }
+
+        item { Text("Exercícios", style = MaterialTheme.typography.titleLarge) }
+        items(feitos, key = { it.exercicioId }) { f ->
+            ListItem(
+                supportingContent = {
+                    Text("${if (f.sessoes == 1) "1 treino" else "${f.sessoes} treinos"} · último em ${Datas.formatar(f.ultimaMillis, "dd/MM")}")
+                },
+                trailingContent = { Icon(painterResource(R.drawable.ic_proximo), contentDescription = null) },
+                modifier = Modifier.clickable { aoAbrirExercicio(f.exercicioId) },
+            ) {
+                Text(dados.catalogo.nomeExercicio(f.exercicioId))
+            }
+            HorizontalDivider()
+        }
+    }
+}
+
+@Composable
+private fun DoExercicio(
+    dados: DadosTreino,
+    exercicioId: String,
+    metrica: Evolucao.Metrica,
+    aoMudarMetrica: (Evolucao.Metrica) -> Unit,
+    periodo: Periodo,
+    aoMudarPeriodo: (Periodo) -> Unit,
+    aoAbrirSessao: (String) -> Unit,
+    modifier: Modifier,
+) {
+    val historico = dados.historico
+    val pontos = remember(historico, exercicioId, metrica, periodo) {
+        Evolucao.pontos(historico, exercicioId, metrica, periodo.desdeMillis())
+    }
+    var escolhido by rememberSaveable(exercicioId, metrica, periodo) { mutableStateOf(pontos.lastIndex.takeIf { it >= 0 }) }
+    val recordes = remember(historico, exercicioId) { Evolucao.recordes(historico, exercicioId) }
+    val sessoesDoExercicio = remember(historico, exercicioId) {
+        historico.filter { s -> s.series.any { it.exercicioId == exercicioId } }
+    }
+    fun formatar(v: Double) = if (metrica == Evolucao.Metrica.VOLUME) Formatos.kg(Math.round(v).toDouble()) else Formatos.kg(Math.round(v * 10) / 10.0)
+
+    LazyColumn(
+        modifier = modifier,
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Evolucao.Metrica.entries.forEach { m ->
+                    FilterChip(selected = m == metrica, onClick = { aoMudarMetrica(m) }, label = { Text(m.rotulo()) })
+                }
+            }
+        }
+        item {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Periodo.entries.forEach { p ->
+                    FilterChip(selected = p == periodo, onClick = { aoMudarPeriodo(p) }, label = { Text(p.rotulo) })
+                }
+            }
+        }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(metrica.explicacao(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val p = escolhido?.let { pontos.getOrNull(it) }
+                if (pontos.isEmpty()) {
+                    Text(
+                        "Nenhum treino com este exercício no período.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(vertical = 24.dp),
+                    )
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(p?.let { formatar(it.valor) } ?: "", style = MaterialTheme.typography.headlineSmall)
+                            Text(
+                                p?.let { Datas.formatar(it.dataMillis, "EEE, dd/MM/yyyy") } ?: "",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (p != null) TextButton(onClick = { aoAbrirSessao(p.sessaoId) }) { Text("Ver treino") }
+                    }
+                    GraficoLinha(
+                        valores = pontos.map { it.valor },
+                        rotulosX = Datas.formatar(pontos.first().dataMillis, "dd/MM") to Datas.formatar(pontos.last().dataMillis, "dd/MM"),
+                        formatarY = { Formatos.numero(Math.round(it * 10) / 10.0) },
+                        selecionado = escolhido,
+                        aoSelecionar = { escolhido = it },
+                        descricao = "${metrica.rotulo()} por treino: " +
+                            pontos.joinToString { "${Datas.formatar(it.dataMillis, "dd/MM")} ${formatar(it.valor)}" },
+                    )
+                }
+            }
+        }
+
+        if (recordes != null) {
+            item { Text("Recordes pessoais", style = MaterialTheme.typography.titleLarge) }
+            item {
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        LinhaRecorde("Maior carga", Formatos.kg(recordes.maiorCarga.valor), recordes.maiorCarga, aoAbrirSessao)
+                        LinhaRecorde("Maior volume numa série", Formatos.kg(recordes.maiorVolumeSerie.valor), recordes.maiorVolumeSerie, aoAbrirSessao)
+                        LinhaRecorde(
+                            "1RM estimado",
+                            Formatos.kg(Math.round(Recordes.umRmEpley(recordes.maiorUmRm.pesoKg, recordes.maiorUmRm.reps) * 10) / 10.0),
+                            recordes.maiorUmRm,
+                            aoAbrirSessao,
+                        )
+                    }
+                }
+            }
+        }
+
+        item { Text("Treinos", style = MaterialTheme.typography.titleLarge) }
+        items(sessoesDoExercicio, key = { it.id }) { s ->
+            val series = s.series.filter { it.exercicioId == exercicioId }
+            val melhor = series.maxWith(compareBy({ it.pesoKg }, { it.reps }))
+            ListItem(
+                supportingContent = {
+                    Text(series.joinToString("  ") { Formatos.cargaReps(it.pesoKg, it.reps) }, maxLines = 2)
+                },
+                trailingContent = {
+                    if (series.any { it.recorde }) {
+                        Icon(painterResource(R.drawable.ic_trofeu), contentDescription = "Recorde", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                    }
+                },
+                modifier = Modifier.clickable { aoAbrirSessao(s.id) },
+            ) {
+                Text("${Datas.formatar(s.inicioMillis, "dd/MM/yyyy")} · melhor ${Formatos.cargaReps(melhor.pesoKg, melhor.reps)}")
+            }
+            HorizontalDivider()
+        }
+    }
+}
+
+@Composable
+private fun LinhaRecorde(rotulo: String, valor: String, marca: Evolucao.Marca, aoAbrirSessao: (String) -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable { aoAbrirSessao(marca.sessaoId) }, verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(rotulo, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(valor, style = MaterialTheme.typography.titleLarge)
+        }
+        Column(horizontalAlignment = Alignment.End) {
+            Text(Formatos.cargaReps(marca.pesoKg, marca.reps), style = MaterialTheme.typography.bodyMedium)
+            Text(Datas.formatar(marca.dataMillis, "dd/MM/yyyy"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}

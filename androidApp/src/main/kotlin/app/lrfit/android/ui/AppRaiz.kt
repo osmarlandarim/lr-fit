@@ -6,6 +6,9 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -15,6 +18,10 @@ import app.lrfit.android.ui.auth.TelasAuth
 import app.lrfit.android.ui.auth.acoes
 import app.lrfit.android.ui.ficha.EditorFichaViewModel
 import app.lrfit.android.ui.ficha.TelaEditarFicha
+import app.lrfit.android.ui.evolucao.Periodo
+import app.lrfit.android.ui.evolucao.TelaEvolucao
+import app.lrfit.android.ui.historico.TelaDetalheSessao
+import app.lrfit.android.ui.historico.TelaHistorico
 import app.lrfit.android.ui.inicio.AcoesInicio
 import app.lrfit.android.ui.inicio.TelaInicio
 import app.lrfit.android.ui.sessao.SessaoViewModel
@@ -23,6 +30,8 @@ import app.lrfit.android.ui.sessao.TelaSessao
 import app.lrfit.android.ui.treino.Rota
 import app.lrfit.android.ui.treino.TreinoViewModel
 import app.lrfit.shared.auth.EstadoSessao
+import app.lrfit.shared.domain.Evolucao
+import java.time.YearMonth
 
 /** Decide entre as telas de conta e o app, conforme a sessao. */
 @Composable
@@ -62,8 +71,13 @@ private fun AppLogado(
     val editorUi by editorViewModel.ui.collectAsStateWithLifecycle()
     val sessaoUi by sessaoViewModel.ui.collectAsStateWithLifecycle()
     val dados = treinoUi.dados
+    // Escolhas das telas de historico/evolucao, mantidas ao ir e voltar entre elas
+    var mesHistorico by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
+    var historicoEmLista by rememberSaveable { mutableStateOf(false) }
+    var metrica by rememberSaveable { mutableStateOf(Evolucao.Metrica.CARGA) }
+    var periodo by rememberSaveable { mutableStateOf(Periodo.MESES_3) }
 
-    when (treinoUi.rota) {
+    when (val rota = treinoUi.rota) {
         Rota.Inicio -> TelaInicio(
             email = email,
             estado = treinoUi,
@@ -90,7 +104,46 @@ private fun AppLogado(
                         treinoViewModel.irPara(Rota.Sessao)
                     }
                 },
+                aoHistorico = {
+                    mesHistorico = YearMonth.now().toString()
+                    treinoViewModel.irPara(Rota.Historico)
+                },
+                aoEvolucao = { treinoViewModel.irPara(Rota.Evolucao(null, Rota.Inicio)) },
             ),
+        )
+        Rota.Historico -> if (dados == null) Carregando() else TelaHistorico(
+            dados = dados,
+            mes = YearMonth.parse(mesHistorico),
+            aoMudarMes = { mesHistorico = it.toString() },
+            emLista = historicoEmLista,
+            aoMudarModo = { historicoEmLista = it },
+            aoAbrirSessao = { treinoViewModel.irPara(Rota.DetalheSessao(it, Rota.Historico)) },
+            aoVoltar = { treinoViewModel.irPara(Rota.Inicio) },
+        )
+        is Rota.DetalheSessao -> {
+            val sessao = dados?.historico?.firstOrNull { it.id == rota.sessaoId }
+            if (dados == null || sessao == null) {
+                LaunchedEffect(rota) { if (dados != null) treinoViewModel.irPara(rota.voltar) }
+                Carregando()
+            } else {
+                TelaDetalheSessao(
+                    sessao = sessao,
+                    dados = dados,
+                    aoAbrirExercicio = { treinoViewModel.irPara(Rota.Evolucao(it, rota)) },
+                    aoVoltar = { treinoViewModel.irPara(rota.voltar) },
+                )
+            }
+        }
+        is Rota.Evolucao -> if (dados == null) Carregando() else TelaEvolucao(
+            dados = dados,
+            exercicioId = rota.exercicioId,
+            metrica = metrica,
+            aoMudarMetrica = { metrica = it },
+            periodo = periodo,
+            aoMudarPeriodo = { periodo = it },
+            aoAbrirExercicio = { treinoViewModel.irPara(Rota.Evolucao(it, rota)) },
+            aoAbrirSessao = { treinoViewModel.irPara(Rota.DetalheSessao(it, rota)) },
+            aoVoltar = { treinoViewModel.irPara(rota.voltar) },
         )
         Rota.EditarFicha -> if (dados == null) Carregando() else TelaEditarFicha(
             ui = editorUi,

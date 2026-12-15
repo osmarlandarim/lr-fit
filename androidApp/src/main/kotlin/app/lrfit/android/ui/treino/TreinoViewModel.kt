@@ -43,6 +43,11 @@ sealed interface Rota {
     data object Inicio : Rota
     data object EditarFicha : Rota
     data object Sessao : Rota
+    data object Historico : Rota
+    /** Um treino do historico; [voltar] = tela de onde veio. */
+    data class DetalheSessao(val sessaoId: String, val voltar: Rota) : Rota
+    /** Evolucao geral (exercicioId nulo) ou de um exercicio. */
+    data class Evolucao(val exercicioId: String?, val voltar: Rota) : Rota
 }
 
 data class TreinoUiState(

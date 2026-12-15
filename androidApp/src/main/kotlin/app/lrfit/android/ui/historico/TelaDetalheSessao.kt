@@ -1,0 +1,128 @@
+package app.lrfit.android.ui.historico
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Card
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+import app.lrfit.android.R
+import app.lrfit.android.ui.Formatos
+import app.lrfit.android.ui.sessao.Numero
+import app.lrfit.android.ui.treino.DadosTreino
+import app.lrfit.shared.domain.Execucao
+import app.lrfit.shared.domain.Sessao
+
+/** RF08 — Resumo de um treino do historico, com as series de cada exercicio. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TelaDetalheSessao(
+    sessao: Sessao,
+    dados: DadosTreino,
+    aoAbrirExercicio: (String) -> Unit,
+    aoVoltar: () -> Unit,
+) {
+    BackHandler(onBack = aoVoltar)
+    val resumo = Execucao.resumo(sessao.series, sessao.inicioMillis, sessao.fimOuUltimaSerie(), dados.catalogo.exercicios)
+    // Exercicios na ordem em que foram feitos
+    val porExercicio = sessao.series.sortedBy { it.feitaEmMillis }.groupBy { it.exercicioId }
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text(dados.nomeTreino(sessao.treinoId))
+                        Text(
+                            Datas.formatar(sessao.inicioMillis, "EEEE, dd/MM/yyyy 'às' HH:mm").replaceFirstChar { it.uppercase() },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                },
+                navigationIcon = {
+                    IconButton(onClick = aoVoltar) { Icon(painterResource(R.drawable.ic_voltar), contentDescription = "Voltar") }
+                },
+            )
+        },
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Numero("Duração", Formatos.duracao(resumo.duracaoMillis), Modifier.weight(1f))
+                    Numero("Volume", Formatos.kg(resumo.volumeKg), Modifier.weight(1f))
+                }
+            }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Numero("Exercícios", resumo.exercicios.toString(), Modifier.weight(1f))
+                    Numero("Séries", resumo.series.toString(), Modifier.weight(1f))
+                    Numero("Recordes", resumo.recordes.toString(), Modifier.weight(1f))
+                }
+            }
+            if (porExercicio.isEmpty()) {
+                item {
+                    Text(
+                        "Nenhuma série registrada neste treino.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            items(porExercicio.entries.toList(), key = { it.key }) { (exercicioId, series) ->
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(dados.catalogo.nomeExercicio(exercicioId), style = MaterialTheme.typography.titleMedium)
+                        series.firstNotNullOfOrNull { it.exercicioPrevistoId }?.let { previsto ->
+                            Text(
+                                "No lugar de ${dados.catalogo.nomeExercicio(previsto)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        series.forEachIndexed { i, s ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("${i + 1}", Modifier.width(28.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(Formatos.cargaReps(s.pesoKg, s.reps), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                                if (s.recorde) {
+                                    Icon(
+                                        painterResource(R.drawable.ic_trofeu),
+                                        contentDescription = "Recorde",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            }
+                        }
+                        TextButton(onClick = { aoAbrirExercicio(exercicioId) }, contentPadding = PaddingValues(0.dp)) {
+                            Text("Ver evolução")
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

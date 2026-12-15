@@ -80,7 +80,7 @@ fun TelaResumo(treinoNome: String, resumo: Execucao.Resumo, catalogo: Catalogo, 
 }
 
 @Composable
-private fun Numero(rotulo: String, valor: String, modifier: Modifier = Modifier) {
+internal fun Numero(rotulo: String, valor: String, modifier: Modifier = Modifier) {
     Card(modifier) {
         Column(Modifier.fillMaxWidth().padding(12.dp)) {
             Text(rotulo, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
