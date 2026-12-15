@@ -43,6 +43,8 @@ data class ItemTreino(
     /** Nulo = usa o descanso padrao da usuaria. */
     val descansoS: Int? = null,
     val observacao: String? = null,
+    /** Nome como esta na ficha da treinadora; nulo = nome do exercicio (RF01). */
+    val nomeExibicao: String? = null,
 ) {
     companion object {
         const val SERIES_PADRAO = 3

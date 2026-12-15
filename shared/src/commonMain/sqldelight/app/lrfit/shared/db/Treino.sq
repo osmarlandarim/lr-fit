@@ -69,6 +69,12 @@ ORDER BY inicio DESC;
 finalizarSessao:
 UPDATE sessao_local SET fim = ?, versao = versao + 1 WHERE id = ?;
 
+-- RF08: nova data/hora/duracao; as series andam junto e sao reenviadas.
+ajustarHorarioSessao {
+  UPDATE serie_local SET feita_em = feita_em + :delta, enviada = 0 WHERE sessao_id = :id AND removida = 0;
+  UPDATE sessao_local SET inicio = :inicio, fim = :fim, versao = versao + 1 WHERE id = :id;
+}
+
 descartarSessao:
 UPDATE sessao_local SET descartada = 1, versao = versao + 1 WHERE id = ?;
 

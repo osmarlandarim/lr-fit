@@ -262,8 +262,8 @@ private fun CartaoImportado(
                 }
             }
             val (simbolo, cor, texto) = when (item.tipo) {
-                Tipo.IGUAL -> Triple("✓", VERDE, catalogo.nomeExercicio(item.exercicioId.orEmpty()))
-                Tipo.PARECIDO -> Triple("≈", AMBAR, "${catalogo.nomeExercicio(item.exercicioId.orEmpty())}?")
+                Tipo.IGUAL -> Triple("✓", VERDE, ligado(catalogo, item))
+                Tipo.PARECIDO -> Triple("≈", AMBAR, ligado(catalogo, item) + "?")
                 Tipo.NOVO -> Triple(
                     "+",
                     MaterialTheme.colorScheme.primary,
@@ -285,6 +285,12 @@ private fun CartaoImportado(
             }
         }
     }
+}
+
+/** Exercicio do cadastro ligado; o nome do PDF e o que aparece na ficha. */
+private fun ligado(catalogo: Catalogo, item: ItemRevisao): String {
+    val nome = catalogo.nomeExercicio(item.exercicioId.orEmpty())
+    return if (ImportarFichaViewModel.nomeNaFicha(item, catalogo) == null) nome else "Ligado a " + nome
 }
 
 private fun descanso(s: Int): String = when {

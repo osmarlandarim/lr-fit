@@ -39,6 +39,7 @@ private class RemotoFalso : TreinoRemoto {
     override suspend fun fichaAtiva(): Ficha? { rede(); return Ficha("f", "Minha ficha", listOf(Treino("a", "A"))) }
     override suspend fun salvarFicha(ficha: Ficha): Ficha { rede(); return ficha }
     override suspend fun salvarApelidos(apelidos: Map<String, String>) { rede() }
+    override suspend fun ajustarHorarioSessao(id: String, inicioMillis: Long, fimMillis: Long) { rede() }
     override suspend fun historico(): List<Sessao> { rede(); return historicoRemoto }
     override suspend fun descansoPadraoS(): Int { rede(); return 90 }
 
@@ -114,6 +115,28 @@ class OfflineTest {
         // Rodar de novo nao duplica nem envia nada.
         sincronizador.sincronizar()
         assertEquals(2, remoto.series.size)
+    }
+
+    @Test
+    fun `ajustar data e duracao move as series e reenvia`() = runTest {
+        repo.carregar()
+        val sessao = repo.iniciarSessao("a", relogio)
+        repo.registrarSerie(sessao.id, serie(1))
+        repo.finalizarSessao(sessao.id, relogio + 60_000)
+        sincronizador.sincronizar()
+
+        val ontem = relogio - 86_400_000L
+        repo.ajustarHorarioSessao(sessao.id, ontem, ontem + 50 * 60_000L)
+
+        val ajustada = repo.carregar().historico.first { it.id == sessao.id }
+        assertEquals(ontem, ajustada.inicioMillis)
+        assertEquals(ontem + 50 * 60_000L, ajustada.fimMillis)
+        assertEquals(ontem + 1, ajustada.series.single().feitaEmMillis)
+
+        sincronizador.sincronizar()
+        assertEquals(ontem, remoto.sessoes[sessao.id]?.second)
+        assertEquals(ontem + 1, remoto.series.values.single().second.feitaEmMillis)
+        assertEquals(0L, repo.pendentes().first())
     }
 
     @Test

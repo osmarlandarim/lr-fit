@@ -13,6 +13,9 @@ import app.lrfit.shared.domain.VistaCorporal
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.postgrest
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.postgrest.query.Order
 import kotlinx.serialization.SerialName
@@ -166,6 +169,7 @@ class SupabaseTreinoRemoto(private val supabase: SupabaseClient) : TreinoRemoto 
                     cargaAlvoKg = item.cargaAlvoKg,
                     descansoS = item.descansoS,
                     observacao = item.observacao?.trim()?.ifEmpty { null },
+                    nomeExibicao = item.nomeExibicao?.trim()?.take(80)?.ifEmpty { null },
                 )
             }
         }
@@ -191,6 +195,17 @@ class SupabaseTreinoRemoto(private val supabase: SupabaseClient) : TreinoRemoto 
     override suspend fun enviarSessao(id: String, treinoId: String?, tipoDiaId: String?, inicioMillis: Long, fimMillis: Long?) {
         supabase.from("sessao").upsert(
             NovaSessaoDto(id, usuarioId, treinoId, tipoDiaId, instante(inicioMillis), fimMillis?.let(::instante)),
+        )
+    }
+
+    override suspend fun ajustarHorarioSessao(id: String, inicioMillis: Long, fimMillis: Long) {
+        supabase.postgrest.rpc(
+            "ajustar_horario_sessao",
+            buildJsonObject {
+                put("p_sessao", id)
+                put("p_inicio", instante(inicioMillis))
+                put("p_fim", instante(fimMillis))
+            },
         )
     }
 
@@ -343,8 +358,9 @@ internal data class TreinoExercicioDto(
     @SerialName("carga_alvo_kg") val cargaAlvoKg: Double? = null,
     @SerialName("descanso_s") val descansoS: Int? = null,
     val observacao: String? = null,
+    @SerialName("nome_exibicao") val nomeExibicao: String? = null,
 ) {
-    fun dominio() = ItemTreino(exercicioId, series, repsAlvo, cargaAlvoKg, descansoS, observacao)
+    fun dominio() = ItemTreino(exercicioId, series, repsAlvo, cargaAlvoKg, descansoS, observacao, nomeExibicao)
 }
 
 @Serializable
@@ -380,6 +396,7 @@ internal data class NovoTreinoExercicioDto(
     @SerialName("carga_alvo_kg") val cargaAlvoKg: Double?,
     @SerialName("descanso_s") val descansoS: Int?,
     val observacao: String?,
+    @SerialName("nome_exibicao") val nomeExibicao: String?,
 )
 
 @Serializable

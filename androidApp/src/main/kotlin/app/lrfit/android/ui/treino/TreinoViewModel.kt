@@ -42,6 +42,8 @@ data class DadosTreino(
 sealed interface Rota {
     data object Inicio : Rota
     data object EditarFicha : Rota
+    /** Ver um treino da ficha sem iniciar. */
+    data class VerTreino(val treinoId: String) : Rota
     /** RF01 — Revisao da ficha lida do PDF. */
     data class ImportarFicha(val voltar: Rota) : Rota
     /** RF02 — Treino montado pelo tipo do dia. */
@@ -81,6 +83,16 @@ data class TreinoUiState(
     val rota: Rota = Rota.Inicio,
     /** Mudancas do treino ainda nao enviadas ao Supabase. */
     val pendentes: Long = 0,
+    /** RF08 — Dialogo de data e duracao de um treino ja feito, quando aberto. */
+    val ajusteHorario: AjusteHorarioUi? = null,
+)
+
+data class AjusteHorarioUi(
+    val sessaoId: String,
+    val inicioMillis: Long,
+    val duracaoMillis: Long,
+    val salvando: Boolean = false,
+    val erro: String? = null,
 )
 
 /** Carrega os dados de treino e controla a navegacao entre as telas do app logado. */
@@ -141,6 +153,29 @@ class TreinoViewModel(private val repositorio: TreinoRepositorio) : ViewModel() 
     fun removerDoCatalogo(id: String) = _ui.update { s ->
         val dados = s.dados ?: return@update s
         s.copy(dados = dados.copy(catalogo = dados.catalogo.copy(exercicios = dados.catalogo.exercicios - id)))
+    }
+
+    // --- RF08: data e duracao de um treino ja feito ---------------------------------------
+
+    fun abrirAjusteHorario(sessaoId: String, inicioMillis: Long, duracaoMillis: Long) =
+        _ui.update { it.copy(ajusteHorario = AjusteHorarioUi(sessaoId, inicioMillis, duracaoMillis)) }
+
+    fun fecharAjusteHorario() = _ui.update { it.copy(ajusteHorario = null) }
+
+    fun salvarAjusteHorario(inicioMillis: Long, fimMillis: Long) {
+        val ajuste = _ui.value.ajusteHorario ?: return
+        _ui.update { it.copy(ajusteHorario = ajuste.copy(salvando = true, erro = null)) }
+        viewModelScope.launch {
+            try {
+                repositorio.ajustarHorarioSessao(ajuste.sessaoId, inicioMillis, fimMillis)
+                _ui.update { it.copy(ajusteHorario = null) }
+                recarregar()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _ui.update { s -> s.copy(ajusteHorario = s.ajusteHorario?.copy(salvando = false, erro = mensagemErro(e))) }
+            }
+        }
     }
 
     /** Volta ao inicio e recarrega (depois de salvar a ficha ou terminar um treino). */

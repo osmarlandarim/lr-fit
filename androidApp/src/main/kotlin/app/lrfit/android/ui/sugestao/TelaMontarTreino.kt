@@ -186,7 +186,7 @@ fun TelaMontarTreino(
                         Row(Modifier.padding(start = 12.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 NomeComInfo(
-                                    catalogo.nomeExercicio(item.exercicioId),
+                                    catalogo.nomeItem(item),
                                     MaterialTheme.typography.titleSmall,
                                     { info = exercicio },
                                 )

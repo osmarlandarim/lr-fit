@@ -15,6 +15,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -33,7 +34,14 @@ import app.lrfit.shared.treino.Catalogo
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TelaResumo(treinoNome: String, resumo: Execucao.Resumo, catalogo: Catalogo, aoConcluir: () -> Unit) {
+fun TelaResumo(
+    treinoNome: String,
+    resumo: Execucao.Resumo,
+    catalogo: Catalogo,
+    aoConcluir: () -> Unit,
+    /** RF08 — Treino de outro dia registrado agora: ajustar data e duracao. */
+    aoAjustarHorario: () -> Unit,
+) {
     BackHandler(onBack = aoConcluir)
     Scaffold(
         topBar = {
@@ -87,6 +95,9 @@ fun TelaResumo(treinoNome: String, resumo: Execucao.Resumo, catalogo: Catalogo, 
                 item { SecaoMapaMuscular(resumo.musculos, catalogo) }
             }
             item {
+                TextButton(onClick = aoAjustarHorario, modifier = Modifier.fillMaxWidth()) {
+                    Text("Foi em outro dia? Ajustar data e duração")
+                }
                 Button(onClick = aoConcluir, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Concluir") }
             }
         }

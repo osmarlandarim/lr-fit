@@ -101,7 +101,7 @@ fun TelaSessao(ui: SessaoUi, dados: DadosTreino, vm: SessaoViewModel, aoSair: ()
         }.orEmpty()
         TelaEscolherExercicio(
             titulo = "Trocar exercício",
-            subtitulo = "No lugar de ${dados.catalogo.nomeExercicio(exercicio.previstoId)}",
+            subtitulo = "No lugar de " + exercicio.nomePrevisto(dados.catalogo),
             exercicios = alternativas,
             catalogo = dados.catalogo,
             filtrarPorMusculo = false,
@@ -142,7 +142,12 @@ fun TelaSessao(ui: SessaoUi, dados: DadosTreino, vm: SessaoViewModel, aoSair: ()
         }
     }
 
-    info?.let { id -> dados.catalogo.exercicios[id]?.let { DetalheExercicio(it, dados.catalogo) { info = null } } }
+    info?.let { id ->
+        dados.catalogo.exercicios[id]?.let {
+            val nomeFicha = ui.exercicios.firstOrNull { e -> e.executadoId == id && !e.trocado }?.nomeFicha
+            DetalheExercicio(it, dados.catalogo, nomeFicha) { info = null }
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -190,8 +195,8 @@ fun TelaSessao(ui: SessaoUi, dados: DadosTreino, vm: SessaoViewModel, aoSair: ()
             itemsIndexed(ui.exercicios) { i, ex ->
                 CartaoExercicio(
                     ex = ex,
-                    nome = dados.catalogo.nomeExercicio(ex.executadoId),
-                    nomePrevisto = dados.catalogo.nomeExercicio(ex.previstoId),
+                    nome = ex.nome(dados.catalogo),
+                    nomePrevisto = ex.nomePrevisto(dados.catalogo),
                     aoTrocar = { vm.abrirTroca(i) },
                     aoInfo = { info = ex.executadoId },
                     aoAlterarPeso = { s, t -> vm.alterarPeso(i, s, t) },

@@ -222,6 +222,7 @@ class ImportarFichaViewModel(private val repositorio: TreinoRepositorio) : ViewM
                                         repsAlvo = item.importado.repsAlvo,
                                         descansoS = item.importado.descansoS,
                                         observacao = item.importado.observacao,
+                                        nomeExibicao = nomeNaFicha(item, catalogo),
                                     )
                                 },
                             )
@@ -254,6 +255,17 @@ class ImportarFichaViewModel(private val repositorio: TreinoRepositorio) : ViewM
     }
 
     companion object {
+        /**
+         * Mantem o nome do PDF quando o exercicio ligado tem outro nome no cadastro
+         * ("Hip thrust máquina" ligado a Elevação pélvica). Exercicio novo ja nasce com o nome do PDF.
+         */
+        fun nomeNaFicha(item: ItemRevisao, catalogo: Catalogo): String? {
+            if (item.tipo == Tipo.NOVO) return null
+            val nome = CadastroExercicio.normalizarNome(item.importado.nome).take(80)
+            val doCadastro = item.exercicioId?.let { catalogo.exercicios[it]?.nome } ?: return nome
+            return nome.takeIf { CasamentoExercicio.chave(it) != CasamentoExercicio.chave(doCadastro) }
+        }
+
         /** "A · Quadríceps & glúteos" quando o PDF traz um titulo curto; senao so a letra. */
         fun nomeTreino(t: TreinoRevisao): String =
             t.titulo?.trim()?.takeIf { it.isNotEmpty() && it.length <= 30 }?.let { "${t.nome} · $it" } ?: t.nome

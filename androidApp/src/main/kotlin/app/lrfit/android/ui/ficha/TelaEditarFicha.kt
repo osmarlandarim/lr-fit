@@ -97,7 +97,12 @@ fun TelaEditarFicha(
     val sair = { if (ui.alterada) confirmarSaida = true else aoVoltar() }
     BackHandler(onBack = sair)
 
-    info?.let { id -> catalogo.exercicios[id]?.let { DetalheExercicio(it, catalogo) { info = null } } }
+    info?.let { id ->
+        catalogo.exercicios[id]?.let {
+            val nomeFicha = treino?.itens?.firstOrNull { item -> item.exercicioId == id }?.nomeExibicao
+            DetalheExercicio(it, catalogo, nomeFicha) { info = null }
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -180,7 +185,8 @@ fun TelaEditarFicha(
                 }
                 itemsIndexed(treino.itens) { i, item ->
                     CartaoItem(
-                        nome = catalogo.nomeExercicio(item.exercicioId),
+                        nome = catalogo.nomeItem(item),
+                        nomeCadastro = catalogo.nomeExercicio(item.exercicioId),
                         aoInfo = { info = item.exercicioId },
                         item = item,
                         primeiro = i == 0,
@@ -229,6 +235,7 @@ fun TelaEditarFicha(
 @Composable
 private fun CartaoItem(
     nome: String,
+    nomeCadastro: String,
     aoInfo: () -> Unit,
     item: ItemTreino,
     primeiro: Boolean,
@@ -281,6 +288,17 @@ private fun CartaoItem(
                     modifier = Modifier.weight(1f),
                 )
             }
+            OutlinedTextField(
+                value = item.nomeExibicao.orEmpty(),
+                onValueChange = { t -> aoAlterar { it.copy(nomeExibicao = t.take(80).ifEmpty { null }) } },
+                label = { Text("Nome na ficha (opcional)") },
+                placeholder = { Text(nomeCadastro) },
+                supportingText = if (item.nomeExibicao.isNullOrBlank()) null else {
+                    { Text("Exercício do cadastro: " + nomeCadastro) }
+                },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
             OutlinedTextField(
                 value = item.observacao.orEmpty(),
                 onValueChange = { t -> aoAlterar { it.copy(observacao = t) } },

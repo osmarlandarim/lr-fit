@@ -42,6 +42,8 @@ fun TelaDetalheSessao(
     sessao: Sessao,
     dados: DadosTreino,
     aoAbrirExercicio: (String) -> Unit,
+    /** RF08 — Abre o ajuste de data, hora e duracao. */
+    aoAjustarHorario: () -> Unit,
     aoVoltar: () -> Unit,
 ) {
     BackHandler(onBack = aoVoltar)
@@ -94,6 +96,9 @@ fun TelaDetalheSessao(
                     Numero("Séries", resumo.series.toString(), Modifier.weight(1f))
                     Numero("Recordes", resumo.recordes.toString(), Modifier.weight(1f))
                 }
+            }
+            item {
+                TextButton(onClick = aoAjustarHorario) { Text("Ajustar data e duração") }
             }
             if (porExercicio.isEmpty()) {
                 item {

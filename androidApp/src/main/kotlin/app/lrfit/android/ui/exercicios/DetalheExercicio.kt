@@ -117,15 +117,23 @@ fun FotoExercicio(caminho: String?, arquivoLocal: String? = null, modifier: Modi
 /** RF16 — Painel "como fazer": musculos, equipamento, descricao, foto e busca no YouTube. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DetalheExercicio(exercicio: Exercicio, catalogo: Catalogo, aoFechar: () -> Unit) {
+fun DetalheExercicio(
+    exercicio: Exercicio,
+    catalogo: Catalogo,
+    /** Nome como esta na ficha da treinadora (RF01), quando diferente do cadastro. */
+    nomeFicha: String? = null,
+    aoFechar: () -> Unit,
+) {
     val context = LocalContext.current
+    val nomeNaFicha = nomeFicha?.trim()?.takeIf { it.isNotEmpty() && !it.equals(exercicio.nome, ignoreCase = true) }
     ModalBottomSheet(onDismissRequest = aoFechar) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp)
                 .navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(exercicio.nome, style = MaterialTheme.typography.titleLarge)
+            Text(nomeNaFicha ?: exercicio.nome, style = MaterialTheme.typography.titleLarge)
+            if (nomeNaFicha != null) Linha("Exercício do cadastro", exercicio.nome)
             FotoExercicio(exercicio.fotoPath)
 
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -146,11 +154,15 @@ fun DetalheExercicio(exercicio: Exercicio, catalogo: Catalogo, aoFechar: () -> U
                 )
             }
 
-            OutlinedButton(onClick = { abrirYoutube(context, exercicio.nome) }, modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = { abrirYoutube(context, nomeNaFicha ?: exercicio.nome) }, modifier = Modifier.fillMaxWidth()) {
                 Text("Ver no YouTube")
             }
             Text(
-                "Abre a busca pelo nome do exercício no YouTube (precisa de internet).",
+                if (nomeNaFicha != null) {
+                    "Busca pelo nome que está na sua ficha (precisa de internet)."
+                } else {
+                    "Abre a busca pelo nome do exercício no YouTube (precisa de internet)."
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

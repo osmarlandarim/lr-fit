@@ -150,6 +150,15 @@ class TreinoRepositorioOffline(
         aoMudar()
     }
 
+    override suspend fun ajustarHorarioSessao(sessaoId: String, inicioMillis: Long, fimMillis: Long) {
+        val noAparelho = local {
+            val sessao = q.sessaoPorId(sessaoId).executeAsOneOrNull() ?: return@local false
+            q.ajustarHorarioSessao(delta = inicioMillis - sessao.inicio, id = sessaoId, inicio = inicioMillis, fim = fimMillis)
+            true
+        }
+        if (noAparelho) aoMudar() else remoto.ajustarHorarioSessao(sessaoId, inicioMillis, fimMillis)
+    }
+
     // --- Apoio ---------------------------------------------------------------------------
 
     private suspend fun <T> local(bloco: () -> T): T = withContext(Dispatchers.IO) { bloco() }

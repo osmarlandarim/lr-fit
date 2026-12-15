@@ -14,6 +14,7 @@ import app.lrfit.android.ui.treino.mensagemErro
 import app.lrfit.shared.domain.BaseTreino
 import app.lrfit.shared.domain.Execucao
 import app.lrfit.shared.domain.ItemTreino
+import app.lrfit.shared.treino.Catalogo
 import app.lrfit.shared.domain.Serie
 import app.lrfit.shared.domain.Sessao
 import app.lrfit.shared.domain.Treino
@@ -53,8 +54,16 @@ data class ExercicioUi(
     val descansoS: Int?,
     val observacao: String?,
     val series: List<SerieUi>,
+    /** Nome do exercicio previsto como esta na ficha (RF01); nulo = nome do cadastro. */
+    val nomeFicha: String? = null,
 ) {
     val trocado: Boolean get() = previstoId != executadoId
+
+    /** Nome do que esta sendo feito: o da ficha, ou o do exercicio que entrou na troca. */
+    fun nome(catalogo: Catalogo): String =
+        if (!trocado && !nomeFicha.isNullOrBlank()) nomeFicha else catalogo.nomeExercicio(executadoId)
+
+    fun nomePrevisto(catalogo: Catalogo): String = nomeFicha?.takeIf { it.isNotBlank() } ?: catalogo.nomeExercicio(previstoId)
     val concluido: Boolean get() = series.isNotEmpty() && series.all { it.feita }
 }
 
@@ -298,7 +307,7 @@ class SessaoViewModel(
         val ultimaDoExercicio = exercicio.series.all { it.feita || it.numero == exercicio.series[indice].numero }
         // Na ultima serie, o descanso leva ao proximo exercicio.
         val proximo = if (ultimaDoExercicio) {
-            _ui.value.exercicios.drop(ex + 1).firstOrNull { !it.concluido }?.let { dados.catalogo.nomeExercicio(it.executadoId) }
+            _ui.value.exercicios.drop(ex + 1).firstOrNull { !it.concluido }?.nome(dados.catalogo)
         } else null
         cronometro.iniciarDescanso(segundos, proximo)
     }
@@ -315,7 +324,7 @@ class SessaoViewModel(
     fun trocar(ex: Int, novoId: String) {
         editarExercicio(ex) { e ->
             if (e.series.any { it.feita }) return@editarExercicio e
-            val item = ItemTreino(e.previstoId, e.series.size, e.repsAlvo, e.cargaAlvoKg.takeIf { novoId == e.previstoId }, e.descansoS, e.observacao)
+            val item = ItemTreino(e.previstoId, e.series.size, e.repsAlvo, e.cargaAlvoKg.takeIf { novoId == e.previstoId }, e.descansoS, e.observacao, e.nomeFicha)
             val base = _ui.value.baseSessaoId?.let { id -> dados.historico.firstOrNull { it.id == id } }
             montar(item, novoId).let { if (base != null) aplicarBase(it, base) else it }
         }
@@ -430,6 +439,7 @@ class SessaoViewModel(
         cargaAlvoKg = item.cargaAlvoKg,
         descansoS = item.descansoS,
         observacao = item.observacao,
+        nomeFicha = item.nomeExibicao,
         series = (1..item.series.coerceAtLeast(1)).map { novaSerie(item, executadoId, it) },
     )
 

@@ -48,6 +48,8 @@ class AcoesInicio(
     /** RF01 — Escolher o PDF da ficha da treinadora. */
     val aoImportarPdf: () -> Unit,
     val aoIniciar: (Treino) -> Unit,
+    /** Ver o treino sem iniciar (toque no cartao). */
+    val aoVerTreino: (Treino) -> Unit,
     val aoContinuar: () -> Unit,
     /** RF02 — Treino pelo tipo do dia, sem usar a ficha. */
     val aoMontarTreino: () -> Unit,
@@ -164,10 +166,10 @@ private fun Conteudo(dados: DadosTreino, pendentes: Long, iniciando: Boolean, er
             if (outros.isNotEmpty()) {
                 item { Text(if (aberta != null) "Treinos da ficha" else "Outros treinos", style = MaterialTheme.typography.titleLarge) }
                 items(outros, key = { it.id ?: it.nome }) { treino ->
-                    Card(Modifier.fillMaxWidth()) {
+                    Card(onClick = { acoes.aoVerTreino(treino) }, modifier = Modifier.fillMaxWidth()) {
                         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text("Treino ${treino.nome}", style = MaterialTheme.typography.titleMedium)
+                                Text("Treino " + treino.nome, style = MaterialTheme.typography.titleMedium)
                                 Text(
                                     listOf("${treino.itens.size} exercícios", DiasSemana.resumo(treino.diasSemana))
                                         .filter { it.isNotEmpty() }.joinToString(" · "),
@@ -213,13 +215,20 @@ private fun Conteudo(dados: DadosTreino, pendentes: Long, iniciando: Boolean, er
 
 @Composable
 private fun CartaoTreinoDoDia(treino: Treino, dados: DadosTreino, iniciando: Boolean, acoes: AcoesInicio) {
-    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+    Card(
+        onClick = { acoes.aoVerTreino(treino) },
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+    ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Treino ${treino.nome}", style = MaterialTheme.typography.headlineSmall)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Treino " + treino.nome, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+                Icon(painterResource(R.drawable.ic_proximo), contentDescription = "Ver treino")
+            }
             treino.itens.forEach { item ->
                 val ultima = UltimaCarga.buscar(dados.historico, item.exercicioId)?.series?.firstOrNull()
                 Row(Modifier.fillMaxWidth()) {
-                    Text(dados.catalogo.nomeExercicio(item.exercicioId), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    Text(dados.catalogo.nomeItem(item), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                     Text(
                         ultima?.let { "Última: ${Formatos.cargaReps(it.pesoKg, it.reps)}" } ?: "${item.series} × ${item.repsAlvo ?: "—"}",
                         style = MaterialTheme.typography.bodySmall,

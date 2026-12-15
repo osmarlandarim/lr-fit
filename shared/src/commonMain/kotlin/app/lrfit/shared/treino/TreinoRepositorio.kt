@@ -22,6 +22,9 @@ data class Catalogo(
 ) {
     fun nomeMusculo(id: String): String = musculos[id]?.nome ?: id
     fun nomeExercicio(id: String): String = exercicios[id]?.nome ?: "Exercício"
+
+    /** Nome do item na ficha: o da treinadora, se houver; senao o do exercicio. */
+    fun nomeItem(item: ItemTreino): String = item.nomeExibicao?.trim()?.ifEmpty { null } ?: nomeExercicio(item.exercicioId)
 }
 
 /** Tudo que as telas de treino precisam para abrir. */
@@ -88,6 +91,12 @@ interface TreinoRepositorio {
 
     /** Cancela o treino: apaga a sessao e as series dela. */
     suspend fun descartarSessao(sessaoId: String)
+
+    /**
+     * RF08 — Muda data, hora e duracao de um treino finalizado (as series andam junto).
+     * Treino ainda no aparelho: vale na hora e sincroniza depois; so no Supabase: precisa de internet.
+     */
+    suspend fun ajustarHorarioSessao(sessaoId: String, inicioMillis: Long, fimMillis: Long)
 }
 
 /** Acesso ao Supabase. Todas as funcoes lancam excecao sem internet ou em erro do servidor. */
@@ -110,6 +119,7 @@ interface TreinoRemoto {
     /** Cria ou atualiza a sessao com o id gerado no aparelho. */
     suspend fun enviarSessao(id: String, treinoId: String?, tipoDiaId: String?, inicioMillis: Long, fimMillis: Long?)
     suspend fun apagarSessao(id: String)
+    suspend fun ajustarHorarioSessao(id: String, inicioMillis: Long, fimMillis: Long)
 
     /** Cria ou atualiza a serie com o id gerado no aparelho ([Serie.id] obrigatorio). */
     suspend fun enviarSerie(sessaoId: String, serie: Serie)

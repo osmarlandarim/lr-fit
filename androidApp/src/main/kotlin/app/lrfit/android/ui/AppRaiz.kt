@@ -40,10 +40,12 @@ import app.lrfit.android.LrFitApp
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import app.lrfit.android.ui.ficha.TelaEditarFicha
+import app.lrfit.android.ui.historico.DialogoAjustarHorario
 import app.lrfit.android.ui.historico.TelaDetalheSessao
 import app.lrfit.android.ui.historico.TelaHistorico
 import app.lrfit.android.ui.inicio.AcoesInicio
 import app.lrfit.android.ui.inicio.TelaInicio
+import app.lrfit.android.ui.inicio.TelaVerTreino
 import app.lrfit.android.ui.perfil.AcoesPerfil
 import app.lrfit.android.ui.perfil.PerfilViewModel
 import app.lrfit.android.ui.perfil.TelaEditarPerfil
@@ -202,6 +204,17 @@ private fun Tela(rota: Rota, conta: EstadoSessao.Logado, vms: AppVms, escolhas: 
     }
     val importarPdf = { escolherPdf.launch(arrayOf("application/pdf")) }
 
+    treinoUi.ajusteHorario?.let { a ->
+        DialogoAjustarHorario(
+            inicioMillis = a.inicioMillis,
+            duracaoMillis = a.duracaoMillis,
+            salvando = a.salvando,
+            erro = a.erro,
+            aoSalvar = vms.treino::salvarAjusteHorario,
+            aoCancelar = vms.treino::fecharAjusteHorario,
+        )
+    }
+
     when (rota) {
         Rota.Inicio -> TelaInicio(
             subtitulo = perfil?.perfil?.nome?.trim()?.takeIf { it.isNotEmpty() }?.let { "Olá, ${it.substringBefore(' ')}" },
@@ -218,6 +231,7 @@ private fun Tela(rota: Rota, conta: EstadoSessao.Logado, vms: AppVms, escolhas: 
                     if (dados != null) vms.sessao.iniciar(treino, dados) { irPara(Rota.Sessao) }
                 },
                 aoMontarTreino = { irPara(Rota.MontarTreino) },
+                aoVerTreino = { treino -> treino.id?.let { irPara(Rota.VerTreino(it)) } },
                 aoImportarPdf = importarPdf,
                 aoContinuar = {
                     val aberta = dados?.sessaoAberta
@@ -229,6 +243,23 @@ private fun Tela(rota: Rota, conta: EstadoSessao.Logado, vms: AppVms, escolhas: 
                 },
             ),
         )
+        is Rota.VerTreino -> {
+            val treino = dados?.ficha?.treinos?.firstOrNull { it.id == rota.treinoId }
+            if (dados == null || treino == null) {
+                LaunchedEffect(rota) { if (dados != null) irParaInicio() }
+                Carregando()
+            } else {
+                TelaVerTreino(
+                    treino = treino,
+                    dados = dados,
+                    iniciando = sessaoUi.iniciando,
+                    aoIniciar = if (dados.sessaoAberta != null) null else {
+                        { vms.sessao.iniciar(treino, dados) { irPara(Rota.Sessao) } }
+                    },
+                    aoVoltar = irParaInicio,
+                )
+            }
+        }
         Rota.MontarTreino -> if (dados == null) Carregando() else TelaMontarTreino(
             vm = vms.sugestao,
             ui = sugestaoUi,
@@ -264,6 +295,10 @@ private fun Tela(rota: Rota, conta: EstadoSessao.Logado, vms: AppVms, escolhas: 
                     sessao = sessao,
                     dados = dados,
                     aoAbrirExercicio = { irPara(Rota.Evolucao(it, rota)) },
+                    aoAjustarHorario = {
+                        val fim = sessao.fimMillis ?: sessao.series.maxOfOrNull { it.feitaEmMillis } ?: sessao.inicioMillis
+                        vms.treino.abrirAjusteHorario(sessao.id, sessao.inicioMillis, fim - sessao.inicioMillis)
+                    },
                     aoVoltar = { irPara(rota.voltar) },
                 )
             }
@@ -420,6 +455,9 @@ private fun Tela(rota: Rota, conta: EstadoSessao.Logado, vms: AppVms, escolhas: 
                     aoConcluir = {
                         vms.sessao.encerrar()
                         vms.treino.voltarAoInicio(recarregar = true)
+                    },
+                    aoAjustarHorario = {
+                        sessaoUi.sessaoId?.let { id -> vms.treino.abrirAjusteHorario(id, sessaoUi.inicioMillis, resumo.duracaoMillis) }
                     },
                 )
                 else -> TelaSessao(
