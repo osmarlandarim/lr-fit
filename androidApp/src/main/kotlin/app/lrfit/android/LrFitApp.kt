@@ -3,6 +3,7 @@ package app.lrfit.android
 import android.app.Application
 import app.cash.sqldelight.driver.android.AndroidSqliteDriver
 import app.lrfit.android.descanso.CronometroTreino
+import app.lrfit.android.fotos.FotosAparelho
 import app.lrfit.android.sync.SincronizacaoWorker
 import app.lrfit.shared.auth.AuthRepositorio
 import app.lrfit.shared.auth.SupabaseAuthRepositorio
@@ -11,6 +12,7 @@ import app.lrfit.shared.perfil.PerfilRepositorio
 import app.lrfit.shared.perfil.SupabasePerfilRemoto
 import app.lrfit.shared.supabase.LinksApp
 import app.lrfit.shared.supabase.criarClienteSupabase
+import app.lrfit.shared.treino.FotosExercicio
 import app.lrfit.shared.treino.Sincronizador
 import app.lrfit.shared.treino.SupabaseTreinoRemoto
 import app.lrfit.shared.treino.TreinoRepositorio
@@ -56,6 +58,9 @@ class LrFitApp : Application() {
     val perfilRepositorio: PerfilRepositorio by lazy {
         PerfilRepositorio(SupabasePerfilRemoto(supabase), banco, usuarioId, System::currentTimeMillis)
     }
+
+    /** RF16 — Fotos de aparelho dos exercicios da usuaria. */
+    val fotos: FotosAparelho by lazy { FotosAparelho(this, FotosExercicio(supabase)) }
 
     val sincronizador: Sincronizador by lazy { Sincronizador(remoto, banco, usuarioId) }
 

@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import app.lrfit.android.R
 import app.lrfit.android.ui.auth.BotaoPrincipal
 import app.lrfit.android.ui.auth.Mensagem
+import app.lrfit.android.ui.exercicios.CampoFotoAparelho
 import app.lrfit.shared.domain.Equipamento
 import app.lrfit.shared.treino.Catalogo
 
@@ -155,6 +156,18 @@ fun FormularioExercicio(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier.fillMaxWidth(),
             )
+
+            OutlinedTextField(
+                value = ui.descricao,
+                onValueChange = { t -> aoMudar { it.copy(descricao = t.take(600)) } },
+                label = { Text("Como fazer (opcional)") },
+                supportingText = { Text("Posição, movimento e cuidados. Aparece no ícone ⓘ do exercício.") },
+                minLines = 2,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            CampoFotoAparelho(ui, aoMudar)
 
             BotaoPrincipal(texto = textoSalvar, carregando = ui.salvando, aoClicar = aoSalvar)
             rodape()

@@ -27,6 +27,7 @@ kotlin {
             api(project.dependencies.platform(libs.supabase.bom))
             api(libs.supabase.auth)
             api(libs.supabase.postgrest)
+            api(libs.supabase.storage)
             api(libs.sqldelight.runtime)
             implementation(libs.sqldelight.coroutines)
         }

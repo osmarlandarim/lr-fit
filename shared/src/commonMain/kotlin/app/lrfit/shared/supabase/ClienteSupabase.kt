@@ -5,6 +5,7 @@ import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.auth.FlowType
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.postgrest.Postgrest
+import io.github.jan.supabase.storage.Storage
 
 /** Endereco dos links de e-mail (confirmacao de cadastro e nova senha) que abrem o app. */
 object LinksApp {
@@ -28,4 +29,5 @@ fun criarClienteSupabase(url: String, chavePublica: String): SupabaseClient =
             alwaysAutoRefresh = true
         }
         install(Postgrest)
+        install(Storage)
     }

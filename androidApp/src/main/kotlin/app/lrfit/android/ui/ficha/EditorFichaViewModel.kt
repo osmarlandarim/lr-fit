@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import app.lrfit.android.fotos.FotosAparelho
 import app.lrfit.android.ui.Formatos
 import app.lrfit.android.ui.treino.mensagemErro
 import app.lrfit.shared.domain.CadastroExercicio
@@ -40,6 +41,12 @@ data class NovoExercicioUi(
     val secundarios: Set<String> = emptySet(),
     val equipamento: Equipamento = Equipamento.HALTER,
     val incrementoTexto: String = Formatos.numero(CadastroExercicio.incrementoPadrao(Equipamento.HALTER)),
+    /** RF16 — Como fazer (opcional). */
+    val descricao: String = "",
+    /** Foto ja salva no Storage (null = sem foto ou removida). */
+    val fotoAtual: String? = null,
+    /** Foto escolhida agora, arquivo no aparelho ainda nao enviado. */
+    val fotoNova: String? = null,
     val salvando: Boolean = false,
     val erro: String? = null,
 ) {
@@ -64,10 +71,15 @@ fun NovoExercicioUi.Companion.de(e: Exercicio) = NovoExercicioUi(
     secundarios = e.musculosSecundarios.toSet(),
     equipamento = e.equipamento,
     incrementoTexto = Formatos.numero(e.incrementoKg),
+    descricao = e.descricao.orEmpty(),
+    fotoAtual = e.fotoPath,
 )
 
 /** RF01 (montagem manual) — cria ou edita a ficha ativa. */
-class EditorFichaViewModel(private val repositorio: TreinoRepositorio) : ViewModel() {
+class EditorFichaViewModel(
+    private val repositorio: TreinoRepositorio,
+    private val fotos: FotosAparelho,
+) : ViewModel() {
 
     private val _ui = MutableStateFlow(EditorFichaUi())
     val ui: StateFlow<EditorFichaUi> = _ui.asStateFlow()
@@ -147,9 +159,10 @@ class EditorFichaViewModel(private val repositorio: TreinoRepositorio) : ViewMod
                         musculosSecundarios = n.secundarios.filter { it != n.musculoPrincipal },
                         equipamento = n.equipamento,
                         incrementoKg = incremento!!,
+                        descricao = n.descricao.trim().ifBlank { null },
                     ),
                 )
-                aoCriar(criado)
+                aoCriar(comFoto(criado, n.fotoNova))
                 editarTreino { it.copy(itens = it.itens + ItemTreino(criado.id)) }
                 _ui.update { it.copy(novoExercicio = null, escolhendoExercicio = false) }
             } catch (e: CancellationException) {
@@ -157,6 +170,20 @@ class EditorFichaViewModel(private val repositorio: TreinoRepositorio) : ViewMod
             } catch (e: Exception) {
                 _ui.update { s -> s.copy(novoExercicio = s.novoExercicio?.copy(salvando = false, erro = mensagemErro(e))) }
             }
+        }
+    }
+
+    /** Envia a foto do aparelho, se escolhida; se falhar, o exercicio fica sem foto (da para pôr depois). */
+    private suspend fun comFoto(criado: Exercicio, arquivo: String?): Exercicio {
+        if (arquivo == null) return criado
+        return try {
+            val comFoto = criado.copy(fotoPath = fotos.enviar(criado.id, arquivo))
+            repositorio.atualizarExercicio(comFoto)
+            comFoto
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            criado
         }
     }
 
@@ -219,8 +246,8 @@ class EditorFichaViewModel(private val repositorio: TreinoRepositorio) : ViewMod
             else -> null
         }
 
-        fun fabrica(repositorio: TreinoRepositorio): ViewModelProvider.Factory = viewModelFactory {
-            initializer { EditorFichaViewModel(repositorio) }
+        fun fabrica(repositorio: TreinoRepositorio, fotos: FotosAparelho): ViewModelProvider.Factory = viewModelFactory {
+            initializer { EditorFichaViewModel(repositorio, fotos) }
         }
     }
 }

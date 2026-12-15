@@ -43,6 +43,8 @@ class SupabaseTreinoRemoto(private val supabase: SupabaseClient) : TreinoRemoto 
                     musculosSecundarios = exercicio.musculosSecundarios.filter { it != exercicio.musculoPrincipal }.distinct(),
                     equipamento = exercicio.equipamento.name.lowercase(),
                     incrementoKg = exercicio.incrementoKg,
+                    descricao = exercicio.descricao?.takeIf { it.isNotBlank() },
+                    fotoPath = exercicio.fotoPath,
                 ),
             ) { select() }
             .decodeSingle<ExercicioDto>()
@@ -56,6 +58,8 @@ class SupabaseTreinoRemoto(private val supabase: SupabaseClient) : TreinoRemoto 
                 musculosSecundarios = exercicio.musculosSecundarios.filter { it != exercicio.musculoPrincipal }.distinct(),
                 equipamento = exercicio.equipamento.name.lowercase(),
                 incrementoKg = exercicio.incrementoKg,
+                descricao = exercicio.descricao?.takeIf { it.isNotBlank() },
+                fotoPath = exercicio.fotoPath,
             ),
         ) { filter { eq("id", exercicio.id) } }
     }
@@ -245,6 +249,8 @@ internal data class ExercicioDto(
     @SerialName("incremento_kg") val incrementoKg: Double = 2.5,
     @SerialName("usuario_id") val usuarioId: String? = null,
     val arquivado: Boolean = false,
+    val descricao: String? = null,
+    @SerialName("foto_path") val fotoPath: String? = null,
 ) {
     fun dominio() = Exercicio(
         id = id,
@@ -256,6 +262,8 @@ internal data class ExercicioDto(
         incrementoKg = incrementoKg,
         proprio = usuarioId != null,
         arquivado = arquivado,
+        descricao = descricao,
+        fotoPath = fotoPath,
     )
 }
 
@@ -266,6 +274,8 @@ internal data class ExercicioAlteradoDto(
     @SerialName("musculos_secundarios") val musculosSecundarios: List<String>,
     val equipamento: String,
     @SerialName("incremento_kg") val incrementoKg: Double,
+    val descricao: String?,
+    @SerialName("foto_path") val fotoPath: String?,
 )
 
 @Serializable
@@ -282,6 +292,8 @@ internal data class NovoExercicioDto(
     @SerialName("musculos_secundarios") val musculosSecundarios: List<String>,
     val equipamento: String,
     @SerialName("incremento_kg") val incrementoKg: Double,
+    val descricao: String?,
+    @SerialName("foto_path") val fotoPath: String?,
 )
 
 @Serializable

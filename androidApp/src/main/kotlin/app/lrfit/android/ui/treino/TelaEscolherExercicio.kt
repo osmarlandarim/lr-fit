@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import app.lrfit.android.R
 import androidx.compose.ui.unit.dp
+import app.lrfit.android.ui.exercicios.DetalheExercicio
 import app.lrfit.shared.domain.Exercicio
 import app.lrfit.shared.treino.Catalogo
 import java.text.Normalizer
@@ -60,6 +61,7 @@ fun TelaEscolherExercicio(
     BackHandler(onBack = aoVoltar)
     var busca by rememberSaveable { mutableStateOf("") }
     var musculo by rememberSaveable { mutableStateOf<String?>(null) }
+    var info by rememberSaveable { mutableStateOf<String?>(null) }
 
     val musculos = remember(exercicios) {
         exercicios.map { it.musculoPrincipal }.distinct().sortedBy { catalogo.nomeMusculo(it) }
@@ -69,6 +71,8 @@ fun TelaEscolherExercicio(
         (musculo == null || e.musculoPrincipal == musculo) &&
             (termo.isEmpty() || normalizar(e.nome).contains(termo))
     }
+
+    info?.let { id -> catalogo.exercicios[id]?.let { DetalheExercicio(it, catalogo) { info = null } } }
 
     Scaffold(
         topBar = {
@@ -133,6 +137,11 @@ fun TelaEscolherExercicio(
                     ListItem(
                         supportingContent = {
                             Text(listOfNotNull(catalogo.nomeMusculo(e.musculoPrincipal), extra).joinToString(" · "))
+                        },
+                        trailingContent = {
+                            IconButton(onClick = { info = e.id }) {
+                                Icon(painterResource(R.drawable.ic_info), contentDescription = "Como fazer ${e.nome}")
+                            }
                         },
                         modifier = Modifier.clickable { aoEscolher(e) },
                     ) {

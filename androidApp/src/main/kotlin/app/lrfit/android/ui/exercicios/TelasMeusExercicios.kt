@@ -35,7 +35,7 @@ import app.lrfit.shared.domain.Equipamento
 import app.lrfit.shared.domain.Exercicio
 import app.lrfit.shared.treino.Catalogo
 
-private fun Equipamento.rotulo() = when (this) {
+internal fun Equipamento.rotulo() = when (this) {
     Equipamento.HALTER -> "Halter"
     Equipamento.BARRA -> "Barra"
     Equipamento.MAQUINA -> "Máquina"

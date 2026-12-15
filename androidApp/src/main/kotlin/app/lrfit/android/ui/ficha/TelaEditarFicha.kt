@@ -45,6 +45,8 @@ import app.lrfit.android.ui.Formatos
 import app.lrfit.android.ui.auth.Mensagem
 import app.lrfit.android.ui.treino.TelaEscolherExercicio
 import app.lrfit.shared.domain.DiasSemana
+import app.lrfit.android.ui.exercicios.DetalheExercicio
+import app.lrfit.android.ui.exercicios.NomeComInfo
 import app.lrfit.shared.domain.Exercicio
 import app.lrfit.shared.domain.ItemTreino
 import app.lrfit.shared.treino.Catalogo
@@ -89,8 +91,11 @@ fun TelaEditarFicha(
 
     var confirmarSaida by rememberSaveable { mutableStateOf(false) }
     var confirmarRemocao by rememberSaveable { mutableStateOf(false) }
+    var info by rememberSaveable { mutableStateOf<String?>(null) }
     val sair = { if (ui.alterada) confirmarSaida = true else aoVoltar() }
     BackHandler(onBack = sair)
+
+    info?.let { id -> catalogo.exercicios[id]?.let { DetalheExercicio(it, catalogo) { info = null } } }
 
     Scaffold(
         topBar = {
@@ -171,6 +176,7 @@ fun TelaEditarFicha(
                 itemsIndexed(treino.itens) { i, item ->
                     CartaoItem(
                         nome = catalogo.nomeExercicio(item.exercicioId),
+                        aoInfo = { info = item.exercicioId },
                         item = item,
                         primeiro = i == 0,
                         ultimo = i == treino.itens.lastIndex,
@@ -218,6 +224,7 @@ fun TelaEditarFicha(
 @Composable
 private fun CartaoItem(
     nome: String,
+    aoInfo: () -> Unit,
     item: ItemTreino,
     primeiro: Boolean,
     ultimo: Boolean,
@@ -228,7 +235,7 @@ private fun CartaoItem(
     Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(nome, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                NomeComInfo(nome, MaterialTheme.typography.titleMedium, aoInfo, Modifier.weight(1f))
                 IconButton(onClick = { aoMover(-1) }, enabled = !primeiro) {
                     Icon(painterResource(R.drawable.ic_subir), contentDescription = "Mover para cima")
                 }

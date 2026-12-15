@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import app.lrfit.android.fotos.FotosAparelho
 import app.lrfit.android.ui.Formatos
 import app.lrfit.android.ui.ficha.NovoExercicioUi
 import app.lrfit.android.ui.ficha.de
@@ -29,7 +30,10 @@ data class MeusExerciciosUi(
 )
 
 /** RF01 — Edicao e exclusao dos exercicios criados pela usuaria. */
-class MeusExerciciosViewModel(private val repositorio: TreinoRepositorio) : ViewModel() {
+class MeusExerciciosViewModel(
+    private val repositorio: TreinoRepositorio,
+    private val fotos: FotosAparelho,
+) : ViewModel() {
 
     private val _ui = MutableStateFlow(MeusExerciciosUi())
     val ui: StateFlow<MeusExerciciosUi> = _ui.asStateFlow()
@@ -61,13 +65,23 @@ class MeusExerciciosViewModel(private val repositorio: TreinoRepositorio) : View
             musculosSecundarios = n.secundarios.filter { it != n.musculoPrincipal },
             equipamento = n.equipamento,
             incrementoKg = incremento!!,
+            descricao = n.descricao.trim().ifBlank { null },
+            fotoPath = n.fotoAtual,
         )
-        executar { repositorio.atualizarExercicio(alterado); aoSalvar(alterado); "Alterações salvas." }
+        executar {
+            val final = n.fotoNova?.let { alterado.copy(fotoPath = fotos.enviar(id, it)) } ?: alterado
+            repositorio.atualizarExercicio(final)
+            original.fotoPath?.takeIf { it != final.fotoPath }?.let { fotos.apagar(it) }
+            aoSalvar(final)
+            "Alterações salvas."
+        }
     }
 
     /** [aoExcluir] recebe o resultado: apagado (sai do catalogo) ou arquivado (fica no historico). */
     fun excluir(e: Exercicio, aoExcluir: (Exclusao) -> Unit) = executar {
         val resultado = repositorio.excluirExercicio(e.id)
+        // Arquivado continua no historico com a foto; apagado leva a foto junto.
+        if (resultado == Exclusao.APAGADO) e.fotoPath?.let { fotos.apagar(it) }
         aoExcluir(resultado)
         when (resultado) {
             Exclusao.APAGADO -> "\"${e.nome}\" foi excluído."
@@ -91,8 +105,8 @@ class MeusExerciciosViewModel(private val repositorio: TreinoRepositorio) : View
     }
 
     companion object {
-        fun fabrica(repositorio: TreinoRepositorio): ViewModelProvider.Factory = viewModelFactory {
-            initializer { MeusExerciciosViewModel(repositorio) }
+        fun fabrica(repositorio: TreinoRepositorio, fotos: FotosAparelho): ViewModelProvider.Factory = viewModelFactory {
+            initializer { MeusExerciciosViewModel(repositorio, fotos) }
         }
     }
 }

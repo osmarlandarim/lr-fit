@@ -39,6 +39,10 @@ data class Exercicio(
     val proprio: Boolean = false,
     /** "Excluido" depois de usado: fora das listas de escolha, mas ainda no historico. */
     val arquivado: Boolean = false,
+    /** RF16 — Como fazer: posicao, movimento e erro mais comum. */
+    val descricao: String? = null,
+    /** RF16 — Foto do aparelho no Storage (so exercicios da usuaria). */
+    val fotoPath: String? = null,
 )
 
 /** Uma serie registrada (RF04/RF05). */

@@ -72,6 +72,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.lrfit.android.R
+import app.lrfit.android.ui.exercicios.DetalheExercicio
+import app.lrfit.android.ui.exercicios.NomeComInfo
 import app.lrfit.android.ui.Formatos
 import app.lrfit.android.ui.historico.Datas
 import app.lrfit.android.ui.historico.nomeTreino
@@ -128,6 +130,7 @@ fun TelaSessao(ui: SessaoUi, dados: DadosTreino, vm: SessaoViewModel, aoSair: ()
     var confirmarFim by rememberSaveable { mutableStateOf(false) }
     var confirmarDescarte by rememberSaveable { mutableStateOf(false) }
     var escolhendoBase by rememberSaveable { mutableStateOf(false) }
+    var info by rememberSaveable { mutableStateOf<String?>(null) }
     val opcoesDeBase = androidx.compose.runtime.remember(ui.sessaoId) { vm.opcoesDeBase() }
     BackHandler { aoSair() }
 
@@ -138,6 +141,8 @@ fun TelaSessao(ui: SessaoUi, dados: DadosTreino, vm: SessaoViewModel, aoSair: ()
             delay(250)
         }
     }
+
+    info?.let { id -> dados.catalogo.exercicios[id]?.let { DetalheExercicio(it, dados.catalogo) { info = null } } }
 
     Scaffold(
         topBar = {
@@ -188,6 +193,7 @@ fun TelaSessao(ui: SessaoUi, dados: DadosTreino, vm: SessaoViewModel, aoSair: ()
                     nome = dados.catalogo.nomeExercicio(ex.executadoId),
                     nomePrevisto = dados.catalogo.nomeExercicio(ex.previstoId),
                     aoTrocar = { vm.abrirTroca(i) },
+                    aoInfo = { info = ex.executadoId },
                     aoAlterarPeso = { s, t -> vm.alterarPeso(i, s, t) },
                     aoAlterarReps = { s, t -> vm.alterarReps(i, s, t) },
                     aoSomarPeso = { s, d -> vm.somarPeso(i, s, d) },
@@ -260,6 +266,7 @@ private fun CartaoExercicio(
     nome: String,
     nomePrevisto: String,
     aoTrocar: () -> Unit,
+    aoInfo: () -> Unit,
     aoAlterarPeso: (Int, String) -> Unit,
     aoAlterarReps: (Int, String) -> Unit,
     aoSomarPeso: (Int, Int) -> Unit,
@@ -276,7 +283,7 @@ private fun CartaoExercicio(
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(nome, style = MaterialTheme.typography.titleMedium)
+                    NomeComInfo(nome, MaterialTheme.typography.titleMedium, aoInfo)
                     val detalhes = listOfNotNull(
                         "${ex.series.size} × ${ex.repsAlvo ?: "—"}",
                         ex.descansoS?.let { "descanso ${it}s" },

@@ -30,10 +30,10 @@ class MainActivity : ComponentActivity() {
 
     private val authViewModel: AuthViewModel by viewModels { AuthViewModel.fabrica(app.authRepositorio) }
     private val treinoViewModel: TreinoViewModel by viewModels { TreinoViewModel.fabrica(app.treinoRepositorio) }
-    private val editorViewModel: EditorFichaViewModel by viewModels { EditorFichaViewModel.fabrica(app.treinoRepositorio) }
+    private val editorViewModel: EditorFichaViewModel by viewModels { EditorFichaViewModel.fabrica(app.treinoRepositorio, app.fotos) }
     private val sessaoViewModel: SessaoViewModel by viewModels { SessaoViewModel.fabrica(app.treinoRepositorio, app.cronometro) }
     private val perfilViewModel: PerfilViewModel by viewModels { PerfilViewModel.fabrica(app.perfilRepositorio) }
-    private val meusExerciciosViewModel: MeusExerciciosViewModel by viewModels { MeusExerciciosViewModel.fabrica(app.treinoRepositorio) }
+    private val meusExerciciosViewModel: MeusExerciciosViewModel by viewModels { MeusExerciciosViewModel.fabrica(app.treinoRepositorio, app.fotos) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
