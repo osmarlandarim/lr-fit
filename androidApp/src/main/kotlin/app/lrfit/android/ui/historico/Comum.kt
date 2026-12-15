@@ -76,6 +76,11 @@ object CoresTreino {
 fun DadosTreino.nomeTreino(treinoId: String?): String =
     ficha?.treinos?.firstOrNull { it.id == treinoId }?.let { "Treino ${it.nome}" } ?: "Treino"
 
+/** Nome da sessao: treino da ficha, tipo de dia (RF02) ou so "Treino". */
+fun DadosTreino.nomeSessao(sessao: Sessao): String =
+    if (sessao.treinoId != null) nomeTreino(sessao.treinoId)
+    else sessao.tipoDia?.let { id -> catalogo.tiposDia.firstOrNull { it.id == id }?.nome } ?: "Treino livre"
+
 fun DadosTreino.letraTreino(treinoId: String?): String =
     ficha?.treinos?.firstOrNull { it.id == treinoId }?.nome ?: "•"
 
@@ -100,7 +105,7 @@ fun CartaoSessao(sessao: Sessao, dados: DadosTreino, aoAbrir: () -> Unit) {
             }
             Column(Modifier.weight(1f)) {
                 Text(
-                    "${dados.nomeTreino(sessao.treinoId)} · ${Datas.formatar(sessao.inicioMillis, "EEE, dd/MM")}",
+                    "${dados.nomeSessao(sessao)} · ${Datas.formatar(sessao.inicioMillis, "EEE, dd/MM")}",
                     style = MaterialTheme.typography.titleSmall,
                 )
                 val recordes = sessao.series.count { it.recorde }

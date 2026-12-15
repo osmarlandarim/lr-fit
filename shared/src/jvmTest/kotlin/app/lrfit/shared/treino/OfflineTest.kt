@@ -4,6 +4,7 @@ import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import app.lrfit.shared.db.BancoLrFit
 import app.lrfit.shared.domain.Exercicio
 import app.lrfit.shared.domain.Ficha
+import app.lrfit.shared.domain.ItemTreino
 import app.lrfit.shared.domain.Serie
 import app.lrfit.shared.domain.Sessao
 import app.lrfit.shared.domain.Treino
@@ -20,6 +21,7 @@ import kotlin.test.assertTrue
 private class RemotoFalso : TreinoRemoto {
     var semInternet = false
     val sessoes = mutableMapOf<String, Triple<String?, Long, Long?>>()
+    val tiposEnviados = mutableMapOf<String, String?>()
     val series = mutableMapOf<String, Pair<String, Serie>>()
     var historicoRemoto = listOf<Sessao>()
 
@@ -39,8 +41,8 @@ private class RemotoFalso : TreinoRemoto {
     override suspend fun historico(): List<Sessao> { rede(); return historicoRemoto }
     override suspend fun descansoPadraoS(): Int { rede(); return 90 }
 
-    override suspend fun enviarSessao(id: String, treinoId: String?, inicioMillis: Long, fimMillis: Long?) {
-        rede(); sessoes[id] = Triple(treinoId, inicioMillis, fimMillis)
+    override suspend fun enviarSessao(id: String, treinoId: String?, tipoDiaId: String?, inicioMillis: Long, fimMillis: Long?) {
+        rede(); sessoes[id] = Triple(treinoId, inicioMillis, fimMillis); tiposEnviados[id] = tipoDiaId
     }
     override suspend fun apagarSessao(id: String) {
         rede(); sessoes.remove(id); series.entries.removeAll { it.value.first == id }
@@ -61,6 +63,21 @@ class OfflineTest {
     private val sincronizador = Sincronizador(remoto, banco) { "u1" }
 
     private fun serie(n: Int, kg: Double = 40.0) = Serie("supino", n, kg, 10, relogio + n)
+
+    @Test
+    fun `treino sugerido guarda tipo e plano para retomar e envia o tipo`() = runTest {
+        repo.carregar()
+        val plano = listOf(ItemTreino("supino", series = 4, repsAlvo = "8"), ItemTreino("remada"))
+        val sessao = repo.iniciarSessao(null, relogio, tipoDiaId = "t-peito", plano = plano)
+
+        val aberta = repo.carregar().sessaoAberta
+        assertEquals(sessao.id, aberta?.id)
+        assertEquals("t-peito", aberta?.tipoDia)
+        assertEquals(plano, aberta?.plano)
+
+        sincronizador.sincronizar()
+        assertEquals("t-peito", remoto.tiposEnviados[sessao.id])
+    }
 
     @Test
     fun `treino inteiro sem internet e enviado quando a conexao volta`() = runTest {

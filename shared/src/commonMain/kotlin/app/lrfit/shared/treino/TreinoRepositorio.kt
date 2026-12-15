@@ -2,9 +2,11 @@ package app.lrfit.shared.treino
 
 import app.lrfit.shared.domain.Exercicio
 import app.lrfit.shared.domain.Ficha
+import app.lrfit.shared.domain.ItemTreino
 import app.lrfit.shared.domain.Musculo
 import app.lrfit.shared.domain.Serie
 import app.lrfit.shared.domain.Sessao
+import app.lrfit.shared.domain.TipoDia
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.Serializable
 
@@ -13,6 +15,8 @@ import kotlinx.serialization.Serializable
 data class Catalogo(
     val exercicios: Map<String, Exercicio>,
     val musculos: Map<String, Musculo>,
+    /** RF02 — Tipos de dia (padrao do app + criados pela usuaria). */
+    val tiposDia: List<TipoDia> = emptyList(),
 ) {
     fun nomeMusculo(id: String): String = musculos[id]?.nome ?: id
     fun nomeExercicio(id: String): String = exercicios[id]?.nome ?: "Exercício"
@@ -62,7 +66,13 @@ interface TreinoRepositorio {
      */
     suspend fun salvarFicha(ficha: Ficha): Ficha
 
-    suspend fun iniciarSessao(treinoId: String?, inicioMillis: Long): Sessao
+    /** [tipoDiaId] e [plano]: treino montado pela sugestao por tipo de dia (RF02), sem ficha. */
+    suspend fun iniciarSessao(
+        treinoId: String?,
+        inicioMillis: Long,
+        tipoDiaId: String? = null,
+        plano: List<ItemTreino>? = null,
+    ): Sessao
 
     /** Grava a serie no aparelho e devolve o id dela. */
     suspend fun registrarSerie(sessaoId: String, serie: Serie): String
@@ -92,7 +102,7 @@ interface TreinoRemoto {
     suspend fun descansoPadraoS(): Int
 
     /** Cria ou atualiza a sessao com o id gerado no aparelho. */
-    suspend fun enviarSessao(id: String, treinoId: String?, inicioMillis: Long, fimMillis: Long?)
+    suspend fun enviarSessao(id: String, treinoId: String?, tipoDiaId: String?, inicioMillis: Long, fimMillis: Long?)
     suspend fun apagarSessao(id: String)
 
     /** Cria ou atualiza a serie com o id gerado no aparelho ([Serie.id] obrigatorio). */

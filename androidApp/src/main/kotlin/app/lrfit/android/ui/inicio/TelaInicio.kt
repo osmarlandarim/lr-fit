@@ -15,6 +15,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -24,7 +25,10 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import app.lrfit.android.R
+import app.lrfit.android.ui.historico.nomeSessao
 import app.lrfit.android.ui.Formatos
 import app.lrfit.android.ui.auth.Mensagem
 import app.lrfit.android.ui.treino.DadosTreino
@@ -43,6 +47,8 @@ class AcoesInicio(
     val aoEditarFicha: () -> Unit,
     val aoIniciar: (Treino) -> Unit,
     val aoContinuar: () -> Unit,
+    /** RF02 — Treino pelo tipo do dia, sem usar a ficha. */
+    val aoMontarTreino: () -> Unit,
 )
 
 /** Inicio do app logado: treino de hoje, demais treinos da ficha e treino em andamento. */
@@ -102,12 +108,11 @@ private fun Conteudo(dados: DadosTreino, pendentes: Long, iniciando: Boolean, er
 
         if (aberta != null) {
             item {
-                val treino = ficha?.treinos?.firstOrNull { it.id == aberta.treinoId }
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Treino em andamento", style = MaterialTheme.typography.titleMedium)
                         Text(
-                            "${treino?.let { "Treino ${it.nome}" } ?: "Treino"} · começou às ${hora(aberta.inicioMillis)} · " +
+                            "${dados.nomeSessao(aberta)} · começou às ${hora(aberta.inicioMillis)} · " +
                                 "${aberta.series.size} séries feitas",
                             style = MaterialTheme.typography.bodyMedium,
                         )
@@ -118,6 +123,7 @@ private fun Conteudo(dados: DadosTreino, pendentes: Long, iniciando: Boolean, er
         }
 
         if (ficha == null) {
+            if (aberta == null) item { CartaoTipoDoDia(acoes) }
             item {
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -172,6 +178,8 @@ private fun Conteudo(dados: DadosTreino, pendentes: Long, iniciando: Boolean, er
                 }
             }
 
+            if (aberta == null) item { CartaoTipoDoDia(acoes) }
+
             item {
                 OutlinedButton(onClick = acoes.aoEditarFicha, modifier = Modifier.fillMaxWidth()) {
                     Text("Editar ficha (${ficha.nome})")
@@ -180,9 +188,8 @@ private fun Conteudo(dados: DadosTreino, pendentes: Long, iniciando: Boolean, er
 
             dados.historico.firstOrNull()?.let { ultima ->
                 item {
-                    val treino = ficha.treinos.firstOrNull { it.id == ultima.treinoId }
                     Text(
-                        "Último treino: ${treino?.let { "Treino ${it.nome}" } ?: "treino"} em ${data(ultima.inicioMillis)} · " +
+                        "Último treino: ${dados.nomeSessao(ultima)} em ${data(ultima.inicioMillis)} · " +
                             (if (ultima.series.isEmpty()) "só tempo, ${Formatos.duracao((ultima.fimMillis ?: ultima.inicioMillis) - ultima.inicioMillis)}" else "${ultima.series.size} séries · ${Formatos.kg(ultima.volumeTotalKg)}"),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -215,6 +222,24 @@ private fun CartaoTreinoDoDia(treino: Treino, dados: DadosTreino, iniciando: Boo
             ) {
                 Text(if (iniciando) "Iniciando…" else "Iniciar treino")
             }
+        }
+    }
+}
+
+/** RF02 — Atalho para montar o treino pelo tipo do dia. */
+@Composable
+private fun CartaoTipoDoDia(acoes: AcoesInicio) {
+    Card(onClick = acoes.aoMontarTreino, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Treinar por tipo de dia", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Costas e bíceps, pernas, superiores… o app monta o treino com os seus exercícios.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Icon(painterResource(R.drawable.ic_proximo), contentDescription = null)
         }
     }
 }

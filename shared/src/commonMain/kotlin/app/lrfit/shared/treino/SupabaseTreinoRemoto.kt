@@ -7,6 +7,7 @@ import app.lrfit.shared.domain.ItemTreino
 import app.lrfit.shared.domain.Musculo
 import app.lrfit.shared.domain.Serie
 import app.lrfit.shared.domain.Sessao
+import app.lrfit.shared.domain.TipoDia
 import app.lrfit.shared.domain.Treino
 import app.lrfit.shared.domain.VistaCorporal
 import io.github.jan.supabase.SupabaseClient
@@ -27,9 +28,12 @@ class SupabaseTreinoRemoto(private val supabase: SupabaseClient) : TreinoRemoto 
     override suspend fun catalogo(): Catalogo {
         val musculos = supabase.from("musculo").select().decodeList<MusculoDto>()
         val exercicios = supabase.from("exercicio").select().decodeList<ExercicioDto>()
+        val tipos = supabase.from("tipo_dia").select().decodeList<TipoDiaDto>()
         return Catalogo(
             exercicios = exercicios.map { it.dominio() }.associateBy { it.id },
             musculos = musculos.map { it.dominio() }.associateBy { it.id },
+            // Padrao do app primeiro, depois os da usuaria; cada grupo em ordem alfabetica.
+            tiposDia = tipos.map { it.dominio() }.sortedWith(compareBy({ it.proprio }, { it.nome.lowercase() })),
         )
     }
 
@@ -164,7 +168,7 @@ class SupabaseTreinoRemoto(private val supabase: SupabaseClient) : TreinoRemoto 
     override suspend fun historico(): List<Sessao> {
         // Parte das sessoes (e nao das series) para incluir treinos registrados so com o tempo (RF06).
         val sessoes = supabase.from("sessao")
-            .select(Columns.raw("id,treino_id,inicio,fim,serie($COLUNAS_SERIE)")) {
+            .select(Columns.raw("id,treino_id,tipo_dia_id,inicio,fim,serie($COLUNAS_SERIE)")) {
                 order("inicio", Order.DESCENDING)
                 limit(LIMITE_HISTORICO)
             }
@@ -175,9 +179,9 @@ class SupabaseTreinoRemoto(private val supabase: SupabaseClient) : TreinoRemoto 
             .map { it.dominio(it.serie.map { s -> s.dominio() }) }
     }
 
-    override suspend fun enviarSessao(id: String, treinoId: String?, inicioMillis: Long, fimMillis: Long?) {
+    override suspend fun enviarSessao(id: String, treinoId: String?, tipoDiaId: String?, inicioMillis: Long, fimMillis: Long?) {
         supabase.from("sessao").upsert(
-            NovaSessaoDto(id, usuarioId, treinoId, instante(inicioMillis), fimMillis?.let(::instante)),
+            NovaSessaoDto(id, usuarioId, treinoId, tipoDiaId, instante(inicioMillis), fimMillis?.let(::instante)),
         )
     }
 
@@ -365,6 +369,7 @@ internal data class NovoTreinoExercicioDto(
 internal data class SessaoDto(
     val id: String,
     @SerialName("treino_id") val treinoId: String? = null,
+    @SerialName("tipo_dia_id") val tipoDiaId: String? = null,
     val inicio: String,
     val fim: String? = null,
     /** Series embutidas (so na consulta do historico). */
@@ -375,6 +380,7 @@ internal data class SessaoDto(
         inicioMillis = SupabaseTreinoRemoto.millis(inicio),
         fimMillis = fim?.let(SupabaseTreinoRemoto::millis),
         treinoId = treinoId,
+        tipoDia = tipoDiaId,
         series = series.sortedBy { it.feitaEmMillis },
     )
 }
@@ -384,9 +390,21 @@ internal data class NovaSessaoDto(
     val id: String,
     @SerialName("usuario_id") val usuarioId: String,
     @SerialName("treino_id") val treinoId: String?,
+    @SerialName("tipo_dia_id") val tipoDiaId: String?,
     val inicio: String,
     val fim: String?,
 )
+
+@Serializable
+internal data class TipoDiaDto(
+    val id: String,
+    val nome: String,
+    val cor: String = "#888888",
+    val musculos: List<String> = emptyList(),
+    @SerialName("usuario_id") val usuarioId: String? = null,
+) {
+    fun dominio() = TipoDia(id, nome, cor, musculos, proprio = usuarioId != null)
+}
 
 @Serializable
 internal data class SerieDto(

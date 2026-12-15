@@ -76,7 +76,7 @@ import app.lrfit.android.ui.exercicios.DetalheExercicio
 import app.lrfit.android.ui.exercicios.NomeComInfo
 import app.lrfit.android.ui.Formatos
 import app.lrfit.android.ui.historico.Datas
-import app.lrfit.android.ui.historico.nomeTreino
+import app.lrfit.android.ui.historico.nomeSessao
 import app.lrfit.shared.domain.BaseTreino
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.items
@@ -149,7 +149,7 @@ fun TelaSessao(ui: SessaoUi, dados: DadosTreino, vm: SessaoViewModel, aoSair: ()
             TopAppBar(
                 title = {
                     Column {
-                        Text("Treino ${ui.treinoNome}")
+                        Text(ui.treinoNome)
                         Text(
                             Formatos.cronometro((agora - ui.inicioMillis) / 1000),
                             style = MaterialTheme.typography.bodySmall,
@@ -502,7 +502,7 @@ private fun LinhaBase(ui: SessaoUi, dados: DadosTreino, aoTrocar: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             if (base == null) "Valores da última vez de cada exercício"
-            else "Valores do ${dados.nomeTreino(base.treinoId)} de ${Datas.formatar(base.inicioMillis, "dd/MM")}",
+            else "Valores do ${dados.nomeSessao(base)} de ${Datas.formatar(base.inicioMillis, "dd/MM")}",
             modifier = Modifier.weight(1f),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -535,7 +535,7 @@ private fun EscolherBase(
                 items(opcoes, key = { it.sessao.id }) { o ->
                     val s = o.sessao
                     OpcaoBase(
-                        titulo = "${dados.nomeTreino(s.treinoId)} · ${Datas.formatar(s.inicioMillis, "EEE, dd/MM")}",
+                        titulo = "${dados.nomeSessao(s)} · ${Datas.formatar(s.inicioMillis, "EEE, dd/MM")}",
                         detalhe = (if (o.exerciciosEmComum == 1) "1 exercício em comum" else "${o.exerciciosEmComum} exercícios em comum") +
                             " · ${s.series.size} séries · ${Formatos.kg(s.volumeTotalKg)}",
                         escolhida = atual == s.id,

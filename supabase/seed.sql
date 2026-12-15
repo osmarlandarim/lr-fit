@@ -28,7 +28,9 @@ insert into public.tipo_dia (usuario_id, nome, cor, musculos) values
   (null, 'Superiores',               '#06B6D4', '{peitoral,dorsais,deltoides,biceps,triceps}'),
   (null, 'Inferiores',               '#84CC16', '{quadriceps,posteriores,gluteos,panturrilhas}'),
   (null, 'Corpo inteiro',            '#64748B', '{peitoral,dorsais,quadriceps,posteriores,deltoides}'),
-  (null, 'Abdômen / core',           '#EC4899', '{abdomen,obliquos,lombar}');
+  (null, 'Abdômen / core',           '#EC4899', '{abdomen,obliquos,lombar}'),
+  (null, 'Braços',                   '#F97316', '{biceps,triceps,antebracos}'),
+  (null, 'Bíceps',                   '#0EA5E9', '{biceps}');
 
 -- Exercicios do catalogo
 insert into public.exercicio (nome, sinonimos, musculo_principal_id, musculos_secundarios, equipamento, padrao_movimento, incremento_kg) values

@@ -1,0 +1,3 @@
+-- Versao 1 -> 2: RF02, treino sugerido por tipo de dia.
+ALTER TABLE sessao_local ADD COLUMN tipo_dia_id TEXT;
+ALTER TABLE sessao_local ADD COLUMN plano TEXT;

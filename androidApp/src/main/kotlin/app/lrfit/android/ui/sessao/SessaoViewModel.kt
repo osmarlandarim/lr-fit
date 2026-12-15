@@ -8,6 +8,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import app.lrfit.android.descanso.CronometroTreino
 import app.lrfit.android.descanso.TreinoAtivo
 import app.lrfit.android.ui.Formatos
+import app.lrfit.android.ui.historico.nomeSessao
 import app.lrfit.android.ui.treino.DadosTreino
 import app.lrfit.android.ui.treino.mensagemErro
 import app.lrfit.shared.domain.BaseTreino
@@ -111,20 +112,34 @@ class SessaoViewModel(
     private val gravacoes = mutableListOf<Job>()
 
     /** Comeca um treino da ficha. Chama [aoIniciar] quando a sessao foi criada no banco. */
-    fun iniciar(treino: Treino, dados: DadosTreino, aoIniciar: () -> Unit) {
+    fun iniciar(treino: Treino, dados: DadosTreino, aoIniciar: () -> Unit) =
+        comecar("Treino ${treino.nome}", treino.id, null, treino.itens, dados, aoIniciar)
+
+    /** RF02 — Treino sugerido por tipo de dia: sem treino da ficha, o plano fica guardado na sessao. */
+    fun iniciarSugestao(nome: String, tipoDiaId: String?, itens: List<ItemTreino>, dados: DadosTreino, aoIniciar: () -> Unit) =
+        comecar(nome, null, tipoDiaId, itens, dados, aoIniciar)
+
+    private fun comecar(
+        nome: String,
+        treinoId: String?,
+        tipoDiaId: String?,
+        itens: List<ItemTreino>,
+        dados: DadosTreino,
+        aoIniciar: () -> Unit,
+    ) {
         this.dados = dados
-        _ui.value = SessaoUi(iniciando = true, treinoNome = treino.nome)
+        _ui.value = SessaoUi(iniciando = true, treinoNome = nome)
         viewModelScope.launch {
             try {
-                val sessao = repositorio.iniciarSessao(treino.id, agora())
+                val sessao = repositorio.iniciarSessao(treinoId, agora(), tipoDiaId, itens.takeIf { treinoId == null })
                 _ui.value = SessaoUi(
                     sessaoId = sessao.id,
-                    treinoNome = treino.nome,
-                    treinoId = treino.id,
+                    treinoNome = nome,
+                    treinoId = treinoId,
                     inicioMillis = sessao.inicioMillis,
-                    exercicios = treino.itens.map { montar(it, it.exercicioId) },
+                    exercicios = itens.map { montar(it, it.exercicioId) },
                 )
-                cronometro.iniciarTreino(treino.nome, sessao.inicioMillis)
+                cronometro.iniciarTreino(nome, sessao.inicioMillis)
                 aoIniciar()
             } catch (e: CancellationException) {
                 throw e
@@ -139,6 +154,7 @@ class SessaoViewModel(
         this.dados = dados
         val treino = dados.ficha?.treinos?.firstOrNull { it.id == aberta.treinoId }
         val itens = treino?.itens
+            ?: aberta.plano
             ?: aberta.series.map { it.exercicioPrevistoId ?: it.exercicioId }.distinct().map { ItemTreino(it) }
 
         val exercicios = itens.map { item ->
@@ -165,12 +181,12 @@ class SessaoViewModel(
         }
         _ui.value = SessaoUi(
             sessaoId = aberta.id,
-            treinoNome = treino?.nome ?: "Treino",
+            treinoNome = dados.nomeSessao(aberta),
             treinoId = aberta.treinoId,
             inicioMillis = aberta.inicioMillis,
             exercicios = exercicios,
         )
-        cronometro.iniciarTreino(treino?.nome ?: "Treino", aberta.inicioMillis)
+        cronometro.iniciarTreino(dados.nomeSessao(aberta), aberta.inicioMillis)
     }
 
     fun alterarPeso(ex: Int, serie: Int, texto: String) =

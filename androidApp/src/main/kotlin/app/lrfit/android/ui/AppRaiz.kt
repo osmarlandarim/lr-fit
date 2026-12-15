@@ -46,6 +46,9 @@ import app.lrfit.android.ui.perfil.TelaMedidas
 import app.lrfit.android.ui.perfil.TelaPerfil
 import app.lrfit.android.ui.perfil.TelaRegistrarMedida
 import app.lrfit.android.ui.sessao.SessaoViewModel
+import app.lrfit.android.ui.sugestao.SugestaoViewModel
+import app.lrfit.android.ui.sugestao.TelaMontarTreino
+import androidx.lifecycle.viewmodel.compose.viewModel
 import app.lrfit.android.ui.sessao.TelaResumo
 import app.lrfit.android.ui.sessao.TelaSessao
 import app.lrfit.android.ui.treino.Aba
@@ -79,7 +82,8 @@ fun AppRaiz(
                 treinoViewModel.usuarioLogado(logado.usuarioId)
                 perfilViewModel.usuarioLogado(logado.usuarioId)
             }
-            AppLogado(logado.email, AppVms(authViewModel, treinoViewModel, editorViewModel, sessaoViewModel, perfilViewModel, meusExerciciosViewModel))
+            val sugestaoViewModel: SugestaoViewModel = viewModel()
+            AppLogado(logado.email, AppVms(authViewModel, treinoViewModel, editorViewModel, sessaoViewModel, perfilViewModel, meusExerciciosViewModel, sugestaoViewModel))
         }
         else -> TelasAuth(ui, authViewModel.acoes())
     }
@@ -92,6 +96,7 @@ private class AppVms(
     val sessao: SessaoViewModel,
     val perfil: PerfilViewModel,
     val exercicios: MeusExerciciosViewModel,
+    val sugestao: SugestaoViewModel,
 )
 
 /** Escolhas das telas de historico/evolucao, mantidas ao trocar de tela. */
@@ -162,6 +167,7 @@ private fun Tela(rota: Rota, email: String?, vms: AppVms, escolhas: Escolhas) {
     val sessaoUi by vms.sessao.ui.collectAsStateWithLifecycle()
     val perfilUi by vms.perfil.ui.collectAsStateWithLifecycle()
     val exerciciosUi by vms.exercicios.ui.collectAsStateWithLifecycle()
+    val sugestaoUi by vms.sugestao.ui.collectAsStateWithLifecycle()
     val dados = treinoUi.dados
     val perfil = perfilUi.dados
     var mesHistorico by escolhas.mesHistorico
@@ -186,6 +192,7 @@ private fun Tela(rota: Rota, email: String?, vms: AppVms, escolhas: Escolhas) {
                 aoIniciar = { treino ->
                     if (dados != null) vms.sessao.iniciar(treino, dados) { irPara(Rota.Sessao) }
                 },
+                aoMontarTreino = { irPara(Rota.MontarTreino) },
                 aoContinuar = {
                     val aberta = dados?.sessaoAberta
                     if (aberta != null) {
@@ -195,6 +202,20 @@ private fun Tela(rota: Rota, email: String?, vms: AppVms, escolhas: Escolhas) {
                     }
                 },
             ),
+        )
+        Rota.MontarTreino -> if (dados == null) Carregando() else TelaMontarTreino(
+            vm = vms.sugestao,
+            ui = sugestaoUi,
+            dados = dados,
+            iniciando = sessaoUi.iniciando,
+            erro = sessaoUi.erro.takeIf { sessaoUi.sessaoId == null },
+            aoIniciar = {
+                vms.sessao.iniciarSugestao(sugestaoUi.nome, sugestaoUi.tipo?.id, sugestaoUi.itens, dados) {
+                    vms.sugestao.limpar()
+                    irPara(Rota.Sessao)
+                }
+            },
+            aoVoltar = irParaInicio,
         )
         Rota.Historico -> if (dados == null) Carregando() else TelaHistorico(
             dados = dados,

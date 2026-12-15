@@ -38,11 +38,11 @@ fun TelaResumo(treinoNome: String, resumo: Execucao.Resumo, catalogo: Catalogo, 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Treino $treinoNome concluído") },
+                title = { Text("$treinoNome concluído") },
                 actions = {
                     if (resumo.series > 0) {
                         BotaoCompartilharResumo(
-                            titulo = "Treino $treinoNome",
+                            titulo = treinoNome,
                             subtitulo = Datas.formatar(System.currentTimeMillis(), "EEEE, dd/MM/yyyy").replaceFirstChar { it.uppercase() },
                             resumo = resumo,
                             catalogo = catalogo,

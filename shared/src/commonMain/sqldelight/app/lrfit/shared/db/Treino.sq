@@ -13,7 +13,10 @@ CREATE TABLE sessao_local (
   descartada INTEGER NOT NULL DEFAULT 0,
   -- Sobe a cada mudanca; a sincronizacao so marca como enviada a versao que enviou.
   versao INTEGER NOT NULL DEFAULT 1,
-  versao_enviada INTEGER NOT NULL DEFAULT 0
+  versao_enviada INTEGER NOT NULL DEFAULT 0,
+  -- RF02: treino montado pela sugestao (tipo de dia) e os exercicios planejados em JSON.
+  tipo_dia_id TEXT,
+  plano TEXT
 );
 
 CREATE INDEX sessao_local_usuario ON sessao_local (usuario_id, inicio);
@@ -47,7 +50,7 @@ CREATE TABLE cache (
 -- Sessoes ---------------------------------------------------------------------------------
 
 inserirSessao:
-INSERT INTO sessao_local (id, usuario_id, treino_id, inicio) VALUES (?, ?, ?, ?);
+INSERT INTO sessao_local (id, usuario_id, treino_id, inicio, tipo_dia_id, plano) VALUES (?, ?, ?, ?, ?, ?);
 
 sessaoPorId:
 SELECT * FROM sessao_local WHERE id = ?;

@@ -73,7 +73,10 @@ data class Sessao(
     val inicioMillis: Long,
     val fimMillis: Long? = null,
     val treinoId: String? = null,
+    /** RF02 — Id do tipo de dia, quando o treino foi montado pela sugestao. */
     val tipoDia: String? = null,
+    /** RF02 — Exercicios planejados do treino sugerido (so no aparelho, para retomar). */
+    val plano: List<ItemTreino>? = null,
     val academiaId: String? = null,
     val origemInicio: OrigemInicio = OrigemInicio.MANUAL,
     val series: List<Serie> = emptyList(),

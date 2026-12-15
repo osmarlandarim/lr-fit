@@ -31,7 +31,7 @@ class Sincronizador(
                     }
                 }
             } else {
-                remoto.enviarSessao(s.id, s.treino_id, s.inicio, s.fim)
+                remoto.enviarSessao(s.id, s.treino_id, s.tipo_dia_id, s.inicio, s.fim)
                 // So marca a versao enviada: se mudou no meio do caminho, vai de novo na proxima.
                 local { q.marcarSessaoEnviada(s.versao, s.id) }
             }

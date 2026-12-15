@@ -212,7 +212,7 @@ private fun Dia(data: LocalDate, sessoes: List<Sessao>, dados: DadosTreino, hoje
     val letras = sessoes.map { dados.letraTreino(it.treinoId) }.distinct().joinToString("+")
     val descricao = buildString {
         append(Datas.formatar(data, "d 'de' MMMM"))
-        if (sessoes.isNotEmpty()) append(", ").append(sessoes.joinToString { dados.nomeTreino(it.treinoId) })
+        if (sessoes.isNotEmpty()) append(", ").append(sessoes.joinToString { dados.nomeSessao(it) })
     }
     Column(
         Modifier

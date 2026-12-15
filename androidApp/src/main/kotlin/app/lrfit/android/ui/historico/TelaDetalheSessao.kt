@@ -53,7 +53,7 @@ fun TelaDetalheSessao(
             TopAppBar(
                 title = {
                     Column {
-                        Text(dados.nomeTreino(sessao.treinoId))
+                        Text(dados.nomeSessao(sessao))
                         Text(
                             Datas.formatar(sessao.inicioMillis, "EEEE, dd/MM/yyyy 'às' HH:mm").replaceFirstChar { it.uppercase() },
                             style = MaterialTheme.typography.bodySmall,
@@ -67,7 +67,7 @@ fun TelaDetalheSessao(
                 actions = {
                     if (resumo.series > 0) {
                         BotaoCompartilharResumo(
-                            titulo = dados.nomeTreino(sessao.treinoId),
+                            titulo = dados.nomeSessao(sessao),
                             subtitulo = Datas.formatar(sessao.inicioMillis, "EEEE, dd/MM/yyyy").replaceFirstChar { it.uppercase() },
                             resumo = resumo,
                             catalogo = dados.catalogo,

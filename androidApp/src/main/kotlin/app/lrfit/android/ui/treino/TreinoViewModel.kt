@@ -42,6 +42,8 @@ data class DadosTreino(
 sealed interface Rota {
     data object Inicio : Rota
     data object EditarFicha : Rota
+    /** RF02 — Treino montado pelo tipo do dia. */
+    data object MontarTreino : Rota
     data object Sessao : Rota
     data object Historico : Rota
     /** Um treino do historico; [voltar] = tela de onde veio. */

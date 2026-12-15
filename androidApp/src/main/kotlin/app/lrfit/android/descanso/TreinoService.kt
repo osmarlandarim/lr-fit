@@ -150,7 +150,7 @@ class TreinoService : Service() {
             .setShowWhen(true)
         when {
             descanso != null && descanso.fimMillis > agora -> b
-                .setContentTitle("Descanso · Treino ${treino.treinoNome}")
+                .setContentTitle("Descanso · ${treino.treinoNome}")
                 .setContentText(descanso.proximo?.let { "Próximo: $it" } ?: "Próxima série em seguida")
                 .setWhen(descanso.fimMillis)
                 .setChronometerCountDown(true)
@@ -163,7 +163,7 @@ class TreinoService : Service() {
                 .setShowWhen(false)
                 .addAction(0, "OK", acao(ACAO_PULAR))
             else -> b
-                .setContentTitle("Treino ${treino.treinoNome} em andamento")
+                .setContentTitle("${treino.treinoNome} em andamento")
                 .setContentText("Toque para voltar ao treino")
                 .setWhen(treino.inicioMillis)
                 .setChronometerCountDown(false)

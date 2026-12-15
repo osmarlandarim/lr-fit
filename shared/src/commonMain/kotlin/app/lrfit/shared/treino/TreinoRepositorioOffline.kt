@@ -6,6 +6,7 @@ import app.lrfit.shared.db.BancoLrFit
 import app.lrfit.shared.db.Serie_local
 import app.lrfit.shared.domain.Exercicio
 import app.lrfit.shared.domain.Ficha
+import app.lrfit.shared.domain.ItemTreino
 import app.lrfit.shared.domain.Serie
 import app.lrfit.shared.domain.Sessao
 import kotlinx.coroutines.CancellationException
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
@@ -68,7 +70,7 @@ class TreinoRepositorioOffline(
                 ficha = copia.ficha,
                 historico = juntarHistorico(copia.historico, sessoesFinalizadasLocais(uid)),
                 descansoPadraoS = copia.descansoPadraoS,
-                sessaoAberta = q.sessaoAberta(uid).executeAsOneOrNull()?.let { sessaoComSeries(it.id, it.treino_id, it.inicio, it.fim) },
+                sessaoAberta = q.sessaoAberta(uid).executeAsOneOrNull()?.let { sessaoComSeries(it.id, it.treino_id, it.inicio, it.fim, it.tipo_dia_id, it.plano) },
                 offline = offline,
                 copiaDeMillis = copiaDe,
             )
@@ -106,11 +108,12 @@ class TreinoRepositorioOffline(
     override suspend fun salvarFicha(ficha: Ficha): Ficha = remoto.salvarFicha(ficha)
 
     @OptIn(ExperimentalUuidApi::class)
-    override suspend fun iniciarSessao(treinoId: String?, inicioMillis: Long): Sessao {
+    override suspend fun iniciarSessao(treinoId: String?, inicioMillis: Long, tipoDiaId: String?, plano: List<ItemTreino>?): Sessao {
         val id = Uuid.random().toString()
-        local { q.inserirSessao(id, uid(), treinoId, inicioMillis) }
+        val planoJson = plano?.let { json.encodeToString(ListSerializer(ItemTreino.serializer()), it) }
+        local { q.inserirSessao(id, uid(), treinoId, inicioMillis, tipoDiaId, planoJson) }
         aoMudar()
-        return Sessao(id = id, inicioMillis = inicioMillis, treinoId = treinoId)
+        return Sessao(id = id, inicioMillis = inicioMillis, treinoId = treinoId, tipoDia = tipoDiaId, plano = plano)
     }
 
     @OptIn(ExperimentalUuidApi::class)
@@ -149,16 +152,25 @@ class TreinoRepositorioOffline(
 
     private suspend fun <T> local(bloco: () -> T): T = withContext(Dispatchers.IO) { bloco() }
 
-    private fun sessaoComSeries(id: String, treinoId: String?, inicio: Long, fim: Long?): Sessao = Sessao(
+    private fun sessaoComSeries(
+        id: String,
+        treinoId: String?,
+        inicio: Long,
+        fim: Long?,
+        tipoDiaId: String?,
+        plano: String?,
+    ): Sessao = Sessao(
         id = id,
         inicioMillis = inicio,
         fimMillis = fim,
         treinoId = treinoId,
+        tipoDia = tipoDiaId,
+        plano = plano?.let { runCatching { json.decodeFromString(ListSerializer(ItemTreino.serializer()), it) }.getOrNull() },
         series = q.seriesDaSessao(id).executeAsList().map { it.dominio() },
     )
 
     private fun sessoesFinalizadasLocais(uid: String): List<Sessao> =
-        q.sessoesFinalizadas(uid).executeAsList().map { sessaoComSeries(it.id, it.treino_id, it.inicio, it.fim) }
+        q.sessoesFinalizadas(uid).executeAsList().map { sessaoComSeries(it.id, it.treino_id, it.inicio, it.fim, it.tipo_dia_id, it.plano) }
 
     private fun limparAntigas(uid: String) {
         q.transaction {
