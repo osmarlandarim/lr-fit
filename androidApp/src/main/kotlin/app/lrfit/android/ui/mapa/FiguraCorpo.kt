@@ -139,15 +139,18 @@ fun coresMapa(): CoresMapa {
             destaque = esquema.onSurface,
         )
     } else {
-        CoresMapa(
-            silhueta = Color(0xFFEDEDED),
-            neutro = Color(0xFFCFCFCF),
-            niveis = listOf(Color(0xFF84B9F3), Color(0xFF338CED), Color(0xFF1B64BE), Color(0xFF0E3D7E)),
-            separador = esquema.surface,
-            destaque = esquema.onSurface,
-        )
+        coresClaras(fundo = esquema.surface, destaque = esquema.onSurface)
     }
 }
+
+/** Cores do tema claro; tambem usadas na imagem compartilhada (fundo branco). */
+fun coresClaras(fundo: Color = Color.White, destaque: Color = Color.Black) = CoresMapa(
+    silhueta = Color(0xFFEDEDED),
+    neutro = Color(0xFFCFCFCF),
+    niveis = listOf(Color(0xFF84B9F3), Color(0xFF338CED), Color(0xFF1B64BE), Color(0xFF0E3D7E)),
+    separador = fundo,
+    destaque = destaque,
+)
 
 /**
  * Figura com as duas vistas lado a lado. [niveis]: musculo -> 0..4. Tocar numa regiao chama
@@ -179,12 +182,24 @@ fun FiguraCorpo(
     ) {
         val escala = size.width / LARGURA_TOTAL
         scale(escala, escala, pivot = Offset.Zero) {
-            desenhar(niveis, selecionado, cores, separadorPx = 1.6f)
+            desenharFigura(niveis, selecionado, cores, separadorPx = 1.6f)
         }
     }
 }
 
-private fun DrawScope.desenhar(niveis: Map<String, Int>, selecionado: String?, cores: CoresMapa, separadorPx: Float) {
+/** Proporcao largura / altura da figura (as duas vistas). */
+const val PROPORCAO_FIGURA = LARGURA_TOTAL / ALTURA
+
+/** Centro horizontal de cada vista (frente, costas), em fracao da largura da figura. */
+val CENTROS_VISTAS = listOf(100f / LARGURA_TOTAL, (DESLOCAMENTO_COSTAS + 100f) / LARGURA_TOTAL)
+
+/** Desenha a figura com largura [largura] a partir de (0, 0) do DrawScope atual. */
+fun DrawScope.desenharFigura(largura: Float, niveis: Map<String, Int>, cores: CoresMapa) {
+    val escala = largura / LARGURA_TOTAL
+    scale(escala, escala, pivot = Offset.Zero) { desenharFigura(niveis, null, cores, separadorPx = 1.6f) }
+}
+
+private fun DrawScope.desenharFigura(niveis: Map<String, Int>, selecionado: String?, cores: CoresMapa, separadorPx: Float) {
     REGIOES.forEachIndexed { i, regiao ->
         val cor = regiao.musculoId?.let { cores.de(niveis[it] ?: 0) } ?: cores.silhueta
         drawPath(CAMINHOS[i], cor)

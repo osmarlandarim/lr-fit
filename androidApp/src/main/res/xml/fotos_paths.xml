@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- RF16: fotos tiradas pela camera para o aparelho do exercicio (temporarias, no cache). -->
 <paths>
+    <!-- RF16: fotos tiradas pela camera para o aparelho do exercicio (temporarias). -->
     <cache-path name="fotos" path="fotos/" />
+    <!-- RF14: imagem do resumo do treino para compartilhar. -->
+    <cache-path name="compartilhar" path="compartilhar/" />
 </paths>

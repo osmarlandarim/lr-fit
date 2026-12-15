@@ -22,6 +22,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.lrfit.android.ui.Formatos
 import app.lrfit.shared.domain.Execucao
+import app.lrfit.android.ui.historico.Datas
+import app.lrfit.android.ui.mapa.BotaoCompartilharResumo
 import app.lrfit.android.ui.mapa.SecaoMapaMuscular
 import app.lrfit.shared.treino.Catalogo
 
@@ -33,7 +35,23 @@ import app.lrfit.shared.treino.Catalogo
 @Composable
 fun TelaResumo(treinoNome: String, resumo: Execucao.Resumo, catalogo: Catalogo, aoConcluir: () -> Unit) {
     BackHandler(onBack = aoConcluir)
-    Scaffold(topBar = { TopAppBar(title = { Text("Treino $treinoNome concluído") }) }) { padding ->
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Treino $treinoNome concluído") },
+                actions = {
+                    if (resumo.series > 0) {
+                        BotaoCompartilharResumo(
+                            titulo = "Treino $treinoNome",
+                            subtitulo = Datas.formatar(System.currentTimeMillis(), "EEEE, dd/MM/yyyy").replaceFirstChar { it.uppercase() },
+                            resumo = resumo,
+                            catalogo = catalogo,
+                        )
+                    }
+                },
+            )
+        },
+    ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
             contentPadding = PaddingValues(16.dp),

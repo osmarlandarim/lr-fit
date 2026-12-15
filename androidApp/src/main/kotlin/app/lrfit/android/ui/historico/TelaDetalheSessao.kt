@@ -28,6 +28,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import app.lrfit.android.R
 import app.lrfit.android.ui.Formatos
+import app.lrfit.android.ui.mapa.BotaoCompartilharResumo
 import app.lrfit.android.ui.mapa.SecaoMapaMuscular
 import app.lrfit.android.ui.sessao.Numero
 import app.lrfit.android.ui.treino.DadosTreino
@@ -62,6 +63,16 @@ fun TelaDetalheSessao(
                 },
                 navigationIcon = {
                     IconButton(onClick = aoVoltar) { Icon(painterResource(R.drawable.ic_voltar), contentDescription = "Voltar") }
+                },
+                actions = {
+                    if (resumo.series > 0) {
+                        BotaoCompartilharResumo(
+                            titulo = dados.nomeTreino(sessao.treinoId),
+                            subtitulo = Datas.formatar(sessao.inicioMillis, "EEEE, dd/MM/yyyy").replaceFirstChar { it.uppercase() },
+                            resumo = resumo,
+                            catalogo = dados.catalogo,
+                        )
+                    }
                 },
             )
         },
