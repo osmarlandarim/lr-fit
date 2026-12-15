@@ -186,8 +186,14 @@ private fun Conteudo(dados: DadosTreino, pendentes: Long, iniciando: Boolean, er
             if (aberta == null) item { CartaoTipoDoDia(acoes) }
 
             item {
-                OutlinedButton(onClick = acoes.aoEditarFicha, modifier = Modifier.fillMaxWidth()) {
-                    Text("Editar ficha (${ficha.nome})")
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    OutlinedButton(onClick = acoes.aoEditarFicha, modifier = Modifier.fillMaxWidth()) {
+                        Text("Editar ficha (${ficha.nome})")
+                    }
+                    // RF01 — A cada ciclo a treinadora manda um PDF novo.
+                    OutlinedButton(onClick = acoes.aoImportarPdf, modifier = Modifier.fillMaxWidth()) {
+                        Text("Importar nova ficha do PDF")
+                    }
                 }
             }
 
