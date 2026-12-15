@@ -65,6 +65,12 @@ class AuthViewModel(private val repositorio: AuthRepositorio) : ViewModel() {
         executar { repositorio.entrar(s.email, s.senha) }
     }
 
+    /** Token ja obtido pela folha do Google (LoginGoogle); falta trocar por uma sessao no Supabase. */
+    fun entrarComGoogle(idToken: String, nonce: String) = executar { repositorio.entrarComGoogle(idToken, nonce) }
+
+    /** Erro antes do Supabase (folha do Google). */
+    fun mostrarErro(mensagem: String) = _ui.update { it.copy(erroGeral = mensagem, aviso = null) }
+
     fun cadastrar() {
         val s = _ui.value
         val erros = s.copy(

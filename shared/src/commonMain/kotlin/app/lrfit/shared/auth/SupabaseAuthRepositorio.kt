@@ -6,7 +6,9 @@ import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.exception.AuthErrorCode
 import io.github.jan.supabase.auth.exception.AuthRestException
 import io.github.jan.supabase.auth.exception.AuthWeakPasswordException
+import io.github.jan.supabase.auth.providers.Google
 import io.github.jan.supabase.auth.providers.builtin.Email
+import io.github.jan.supabase.auth.providers.builtin.IDToken
 import io.github.jan.supabase.auth.status.SessionStatus
 import io.github.jan.supabase.exceptions.HttpRequestException
 import io.ktor.client.plugins.HttpRequestTimeoutException
@@ -53,6 +55,15 @@ class SupabaseAuthRepositorio(
         supabase.auth.signInWith(Email) {
             this.email = ValidacaoConta.normalizarEmail(email)
             password = senha
+        }
+        ResultadoAuth.Sucesso
+    }
+
+    override suspend fun entrarComGoogle(idToken: String, nonce: String): ResultadoAuth = executar {
+        supabase.auth.signInWith(IDToken) {
+            this.idToken = idToken
+            provider = Google
+            this.nonce = nonce
         }
         ResultadoAuth.Sucesso
     }

@@ -1,11 +1,27 @@
 package app.lrfit.android.ui.auth
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+import app.lrfit.android.R
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.text.input.ImeAction
@@ -25,6 +41,8 @@ internal class AcoesAuth(
     val cadastrar: () -> Unit = {},
     val enviarRecuperacao: () -> Unit = {},
     val salvarNovaSenha: () -> Unit = {},
+    val entrarComGoogle: (idToken: String, nonce: String) -> Unit = { _, _ -> },
+    val mostrarErro: (String) -> Unit = {},
 )
 
 internal fun AuthViewModel.acoes() = AcoesAuth(
@@ -37,6 +55,8 @@ internal fun AuthViewModel.acoes() = AcoesAuth(
     cadastrar = ::cadastrar,
     enviarRecuperacao = ::enviarRecuperacao,
     salvarNovaSenha = ::salvarNovaSenha,
+    entrarComGoogle = ::entrarComGoogle,
+    mostrarErro = ::mostrarErro,
 )
 
 @Composable
@@ -76,6 +96,7 @@ private fun TelaLogin(ui: AuthUiState, acoes: AcoesAuth) {
         TextButton(onClick = { acoes.irPara(TelaAuth.RECUPERAR) }, enabled = !ui.carregando) {
             Text("Esqueci minha senha")
         }
+        BotaoGoogle("Entrar com Google", ui, acoes)
         OutlinedButton(
             onClick = { acoes.irPara(TelaAuth.CADASTRO) },
             enabled = !ui.carregando,
@@ -109,6 +130,7 @@ private fun TelaCadastro(ui: AuthUiState, acoes: AcoesAuth) {
             habilitado = !ui.carregando, aoConfirmar = acoes.cadastrar,
         )
         BotaoPrincipal("Criar conta", ui.carregando, acoes.cadastrar)
+        BotaoGoogle("Criar conta com Google", ui, acoes)
         TextButton(onClick = { acoes.irPara(TelaAuth.LOGIN) }, enabled = !ui.carregando) {
             Text("Já tenho conta")
         }
@@ -132,6 +154,34 @@ private fun TelaRecuperar(ui: AuthUiState, acoes: AcoesAuth) {
         TextButton(onClick = { acoes.irPara(TelaAuth.LOGIN) }, enabled = !ui.carregando) {
             Text("Voltar para o login")
         }
+    }
+}
+
+/** RF10 — Abre a folha de contas Google do Android e troca o token por uma sessao no Supabase. */
+@Composable
+private fun BotaoGoogle(texto: String, ui: AuthUiState, acoes: AcoesAuth) {
+    if (!LoginGoogle.disponivel) return
+    val contexto = LocalContext.current
+    val escopo = rememberCoroutineScope()
+    var abrindo by remember { mutableStateOf(false) }
+    OutlinedButton(
+        onClick = {
+            abrindo = true
+            escopo.launch {
+                when (val r = LoginGoogle.entrar(contexto)) {
+                    is LoginGoogle.Resultado.Token -> acoes.entrarComGoogle(r.idToken, r.nonce)
+                    is LoginGoogle.Resultado.Falha -> acoes.mostrarErro(r.mensagem)
+                    LoginGoogle.Resultado.Cancelado -> Unit
+                }
+                abrindo = false
+            }
+        },
+        enabled = !ui.carregando && !abrindo,
+        modifier = Modifier.fillMaxWidth().height(52.dp),
+    ) {
+        Icon(painterResource(R.drawable.ic_google), contentDescription = null, tint = Color.Unspecified, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(12.dp))
+        Text(texto)
     }
 }
 

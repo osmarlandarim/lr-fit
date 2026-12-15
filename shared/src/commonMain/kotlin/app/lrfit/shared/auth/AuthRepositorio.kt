@@ -32,13 +32,18 @@ enum class ErroAuth(val mensagem: String) {
 }
 
 /**
- * RF10 — Login e conta (e-mail e senha).
- * Login com Google entra depois, na mesma interface.
+ * RF10 — Login e conta: e-mail e senha ou Google.
  */
 interface AuthRepositorio {
     val estado: StateFlow<EstadoSessao>
 
     suspend fun entrar(email: String, senha: String): ResultadoAuth
+
+    /**
+     * Entra (ou cria a conta) com o ID token do Google. [nonce] e o valor bruto; o Google recebeu o hash.
+     * Conta com o mesmo e-mail ja cadastrado por senha e vinculada pelo Supabase.
+     */
+    suspend fun entrarComGoogle(idToken: String, nonce: String): ResultadoAuth
 
     suspend fun cadastrar(nome: String, email: String, senha: String): ResultadoAuth
 
