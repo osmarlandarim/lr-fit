@@ -1,13 +1,20 @@
 package app.lrfit.android
 
 import android.app.Application
+import app.cash.sqldelight.driver.android.AndroidSqliteDriver
+import app.lrfit.android.descanso.CronometroTreino
+import app.lrfit.android.sync.SincronizacaoWorker
 import app.lrfit.shared.auth.AuthRepositorio
 import app.lrfit.shared.auth.SupabaseAuthRepositorio
+import app.lrfit.shared.db.BancoLrFit
 import app.lrfit.shared.supabase.LinksApp
 import app.lrfit.shared.supabase.criarClienteSupabase
-import app.lrfit.shared.treino.SupabaseTreinoRepositorio
+import app.lrfit.shared.treino.Sincronizador
+import app.lrfit.shared.treino.SupabaseTreinoRemoto
 import app.lrfit.shared.treino.TreinoRepositorio
+import app.lrfit.shared.treino.TreinoRepositorioOffline
 import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.auth.auth
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -25,5 +32,33 @@ class LrFitApp : Application() {
         SupabaseAuthRepositorio(supabase, escopo, LinksApp.BASE)
     }
 
-    val treinoRepositorio: TreinoRepositorio by lazy { SupabaseTreinoRepositorio(supabase) }
+    /** Banco no aparelho: o treino e gravado aqui primeiro (offline-first). */
+    private val banco: BancoLrFit by lazy {
+        BancoLrFit(AndroidSqliteDriver(BancoLrFit.Schema, this, "lrfit.db"))
+    }
+
+    private val remoto by lazy { SupabaseTreinoRemoto(supabase) }
+
+    private val usuarioId: () -> String? = { supabase.auth.currentUserOrNull()?.id }
+
+    val treinoRepositorio: TreinoRepositorio by lazy {
+        TreinoRepositorioOffline(
+            remoto = remoto,
+            banco = banco,
+            usuarioId = usuarioId,
+            aoMudar = { SincronizacaoWorker.agendar(this) },
+            agora = System::currentTimeMillis,
+        )
+    }
+
+    val sincronizador: Sincronizador by lazy { Sincronizador(remoto, banco, usuarioId) }
+
+    /** Cronometro do treino e do descanso, compartilhado entre a tela e a notificacao. */
+    val cronometro = CronometroTreino()
+
+    override fun onCreate() {
+        super.onCreate()
+        // Envia o que ficou pendente de um treino anterior (roda quando houver internet).
+        SincronizacaoWorker.agendar(this)
+    }
 }

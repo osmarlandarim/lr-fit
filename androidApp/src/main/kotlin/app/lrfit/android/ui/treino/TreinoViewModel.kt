@@ -11,7 +11,7 @@ import app.lrfit.shared.domain.Sessao
 import app.lrfit.shared.treino.Catalogo
 import app.lrfit.shared.treino.TreinoRepositorio
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.async
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,13 +19,16 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
-/** Dados carregados do Supabase e usados por todas as telas de treino. */
+/** Dados usados por todas as telas de treino (do Supabase ou, sem internet, da copia no aparelho). */
 data class DadosTreino(
     val catalogo: Catalogo,
     val ficha: Ficha?,
     val historico: List<Sessao>,
     val sessaoAberta: Sessao?,
     val descansoPadraoS: Int,
+    /** Sem internet: ficha e historico sao a copia salva no aparelho. */
+    val offline: Boolean = false,
+    val copiaDeMillis: Long? = null,
 ) {
     val treinoDoDia: Agenda.Sugestao? by lazy {
         Agenda.treinoDoDia(
@@ -47,6 +50,8 @@ data class TreinoUiState(
     val dados: DadosTreino? = null,
     val erro: String? = null,
     val rota: Rota = Rota.Inicio,
+    /** Mudancas do treino ainda nao enviadas ao Supabase. */
+    val pendentes: Long = 0,
 )
 
 /** Carrega os dados de treino e controla a navegacao entre as telas do app logado. */
@@ -62,19 +67,29 @@ class TreinoViewModel(private val repositorio: TreinoRepositorio) : ViewModel() 
         if (id == usuarioId) return
         usuarioId = id
         _ui.value = TreinoUiState()
+        pendentesJob?.cancel()
+        pendentesJob = viewModelScope.launch {
+            repositorio.pendentes().collect { n -> _ui.update { it.copy(pendentes = n) } }
+        }
         recarregar()
     }
+
+    private var pendentesJob: Job? = null
 
     fun recarregar() {
         _ui.update { it.copy(carregando = true, erro = null) }
         viewModelScope.launch {
             try {
-                val catalogo = async { repositorio.catalogo() }
-                val ficha = async { repositorio.fichaAtiva() }
-                val historico = async { repositorio.historico() }
-                val aberta = async { repositorio.sessaoAberta() }
-                val descanso = async { repositorio.descansoPadraoS() }
-                val dados = DadosTreino(catalogo.await(), ficha.await(), historico.await(), aberta.await(), descanso.await())
+                val c = repositorio.carregar()
+                val dados = DadosTreino(
+                    catalogo = c.catalogo,
+                    ficha = c.ficha,
+                    historico = c.historico,
+                    sessaoAberta = c.sessaoAberta,
+                    descansoPadraoS = c.descansoPadraoS,
+                    offline = c.offline,
+                    copiaDeMillis = c.copiaDeMillis,
+                )
                 _ui.update { it.copy(carregando = false, dados = dados) }
             } catch (e: CancellationException) {
                 throw e

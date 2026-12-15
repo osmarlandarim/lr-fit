@@ -3,6 +3,11 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- RF05: cronometro de descanso com a tela bloqueada (notificacao fixa durante o treino). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <application
         android:name=".LrFitApp"
@@ -36,6 +41,15 @@
                 <data android:scheme="lrfit" android:host="auth" />
             </intent-filter>
         </activity>
+
+        <service
+            android:name=".descanso.TreinoService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Cronometro do treino e do descanso entre series na academia, com aviso ao fim do descanso com a tela bloqueada" />
+        </service>
     </application>
 
 </manifest>

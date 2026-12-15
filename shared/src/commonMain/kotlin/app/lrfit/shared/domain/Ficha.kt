@@ -1,10 +1,13 @@
 package app.lrfit.shared.domain
 
+import kotlinx.serialization.Serializable
+
 /**
  * RF01 — Ficha de treino (prescricao da treinadora).
  * Uma ficha tem treinos (A, B, C...) e cada treino tem exercicios com series, repeticoes,
  * carga e descanso prescritos. So uma ficha fica ativa por vez; a anterior e arquivada.
  */
+@Serializable
 data class Ficha(
     /** Nulo = ficha nova, ainda nao salva. */
     val id: String? = null,
@@ -12,6 +15,7 @@ data class Ficha(
     val treinos: List<Treino> = emptyList(),
 )
 
+@Serializable
 data class Treino(
     val id: String? = null,
     val nome: String,
@@ -22,6 +26,7 @@ data class Treino(
 )
 
 /** Um exercicio prescrito dentro de um treino. */
+@Serializable
 data class ItemTreino(
     val exercicioId: String,
     val series: Int = SERIES_PADRAO,

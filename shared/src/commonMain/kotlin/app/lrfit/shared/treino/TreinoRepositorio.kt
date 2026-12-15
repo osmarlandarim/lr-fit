@@ -5,8 +5,11 @@ import app.lrfit.shared.domain.Ficha
 import app.lrfit.shared.domain.Musculo
 import app.lrfit.shared.domain.Serie
 import app.lrfit.shared.domain.Sessao
+import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.Serializable
 
 /** Catalogo do app mais os exercicios criados pela usuaria. */
+@Serializable
 data class Catalogo(
     val exercicios: Map<String, Exercicio>,
     val musculos: Map<String, Musculo>,
@@ -15,44 +18,68 @@ data class Catalogo(
     fun nomeExercicio(id: String): String = exercicios[id]?.nome ?: "Exercício"
 }
 
+/** Tudo que as telas de treino precisam para abrir. */
+data class Carregamento(
+    val catalogo: Catalogo,
+    val ficha: Ficha?,
+    /** Sessoes finalizadas (Supabase + as do aparelho ainda nao enviadas), da mais recente para a mais antiga. */
+    val historico: List<Sessao>,
+    val descansoPadraoS: Int,
+    /** Treino iniciado neste aparelho e ainda nao finalizado. */
+    val sessaoAberta: Sessao?,
+    /** Sem internet: dados vieram da copia salva no aparelho. */
+    val offline: Boolean,
+    /** Quando a copia usada foi atualizada (so quando [offline]). */
+    val copiaDeMillis: Long? = null,
+)
+
 /**
- * Fichas, sessoes e series da usuaria logada.
- * As funcoes lancam excecao em erro de rede ou do servidor; a tela decide a mensagem.
+ * O que as telas usam. O treino (sessao e series) e gravado no aparelho e enviado depois,
+ * entao funciona sem internet; ficha e exercicio novo precisam de conexao.
  */
 interface TreinoRepositorio {
 
-    suspend fun catalogo(): Catalogo
+    suspend fun carregar(): Carregamento
 
-    /** Cria um exercicio so da usuaria (o id informado e ignorado) e devolve com o id do banco. */
+    /** Quantas mudancas do treino ainda nao chegaram ao Supabase. */
+    fun pendentes(): Flow<Long>
+
+    /** Precisa de internet. Devolve o exercicio com o id do banco. */
     suspend fun criarExercicio(exercicio: Exercicio): Exercicio
 
-    /** Ficha ativa com treinos e exercicios na ordem, ou nulo se ainda nao ha ficha. */
-    suspend fun fichaAtiva(): Ficha?
-
     /**
-     * Salva a ficha. Ficha nova (sem id) passa a ser a ativa e arquiva a anterior;
+     * Precisa de internet. Ficha nova (sem id) passa a ser a ativa e arquiva a anterior;
      * com id, atualiza nome, treinos e exercicios mantendo o historico das sessoes.
      */
     suspend fun salvarFicha(ficha: Ficha): Ficha
 
-    /** Sessoes finalizadas com as series, da mais recente para a mais antiga. */
-    suspend fun historico(): List<Sessao>
-
-    /** Sessao iniciada e nao finalizada (app fechado no meio do treino), para retomar. */
-    suspend fun sessaoAberta(): Sessao?
-
     suspend fun iniciarSessao(treinoId: String?, inicioMillis: Long): Sessao
 
-    /** Grava a serie e devolve o id dela no banco. */
+    /** Grava a serie no aparelho e devolve o id dela. */
     suspend fun registrarSerie(sessaoId: String, serie: Serie): String
 
     suspend fun apagarSerie(serieId: String)
 
     suspend fun finalizarSessao(sessaoId: String, fimMillis: Long)
 
-    /** Apaga a sessao e as series dela (treino cancelado). */
+    /** Cancela o treino: apaga a sessao e as series dela. */
     suspend fun descartarSessao(sessaoId: String)
+}
 
-    /** Descanso padrao da usuaria, em segundos (RF05). */
+/** Acesso ao Supabase. Todas as funcoes lancam excecao sem internet ou em erro do servidor. */
+interface TreinoRemoto {
+    suspend fun catalogo(): Catalogo
+    suspend fun criarExercicio(exercicio: Exercicio): Exercicio
+    suspend fun fichaAtiva(): Ficha?
+    suspend fun salvarFicha(ficha: Ficha): Ficha
+    suspend fun historico(): List<Sessao>
     suspend fun descansoPadraoS(): Int
+
+    /** Cria ou atualiza a sessao com o id gerado no aparelho. */
+    suspend fun enviarSessao(id: String, treinoId: String?, inicioMillis: Long, fimMillis: Long?)
+    suspend fun apagarSessao(id: String)
+
+    /** Cria ou atualiza a serie com o id gerado no aparelho ([Serie.id] obrigatorio). */
+    suspend fun enviarSerie(sessaoId: String, serie: Serie)
+    suspend fun apagarSerie(id: String)
 }

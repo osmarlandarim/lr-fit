@@ -1,5 +1,7 @@
 package app.lrfit.shared.domain
 
+import kotlinx.serialization.Serializable
+
 /**
  * Modelos de dominio do LR-FIT.
  * Espelham as tabelas descritas na spec (secao "Modelo de dados") e as
@@ -10,16 +12,20 @@ package app.lrfit.shared.domain
  */
 
 /** Musculo do catalogo. [id] e um slug estavel (ex.: "peitoral"), igual a regiao do mapa corporal. */
+@Serializable
 data class Musculo(
     val id: String,
     val nome: String,
     val vista: VistaCorporal,
 )
 
+@Serializable
 enum class VistaCorporal { FRENTE, COSTAS }
 
+@Serializable
 enum class Equipamento { BARRA, HALTER, MAQUINA, CABO, PESO_CORPORAL, KETTLEBELL, OUTRO }
 
+@Serializable
 data class Exercicio(
     val id: String,
     val nome: String,
@@ -32,6 +38,7 @@ data class Exercicio(
 )
 
 /** Uma serie registrada (RF04/RF05). */
+@Serializable
 data class Serie(
     val exercicioId: String,
     val numero: Int,
@@ -48,9 +55,11 @@ data class Serie(
     val volumeKg: Double get() = pesoKg * reps
 }
 
+@Serializable
 enum class OrigemInicio { MANUAL, LEMBRETE, CHEGADA }
 
 /** Uma sessao de treino executada. */
+@Serializable
 data class Sessao(
     val id: String,
     val inicioMillis: Long,

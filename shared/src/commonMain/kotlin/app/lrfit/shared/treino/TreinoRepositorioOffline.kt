@@ -1,0 +1,200 @@
+package app.lrfit.shared.treino
+
+import app.cash.sqldelight.coroutines.asFlow
+import app.cash.sqldelight.coroutines.mapToOne
+import app.lrfit.shared.db.BancoLrFit
+import app.lrfit.shared.db.Serie_local
+import app.lrfit.shared.domain.Exercicio
+import app.lrfit.shared.domain.Ficha
+import app.lrfit.shared.domain.Serie
+import app.lrfit.shared.domain.Sessao
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
+
+/**
+ * [TreinoRepositorio] offline-first (requisito "Offline" da spec).
+ *
+ * - O treino (sessao e series) e gravado no banco do aparelho; [aoMudar] pede ao app para
+ *   sincronizar, e o [Sincronizador] envia ao Supabase quando houver internet.
+ * - Ficha, catalogo e historico sao lidos do Supabase e guardados numa copia local; sem
+ *   internet, a tela abre com essa copia.
+ */
+class TreinoRepositorioOffline(
+    private val remoto: TreinoRemoto,
+    private val banco: BancoLrFit,
+    private val usuarioId: () -> String?,
+    private val aoMudar: () -> Unit,
+    private val agora: () -> Long,
+) : TreinoRepositorio {
+
+    private val q get() = banco.treinoQueries
+
+    private fun uid(): String = usuarioId() ?: error("Sem usuário logado")
+
+    override suspend fun carregar(): Carregamento {
+        val uid = uid()
+        var offline = false
+        var copiaDe: Long? = null
+        val copia: CopiaRemota = try {
+            coroutineScope {
+                val catalogo = async { remoto.catalogo() }
+                val ficha = async { remoto.fichaAtiva() }
+                val historico = async { remoto.historico() }
+                val descanso = async { remoto.descansoPadraoS() }
+                CopiaRemota(catalogo.await(), ficha.await(), historico.await(), descanso.await())
+            }.also { salvarCopia(uid, it) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val salva = lerCopia(uid) ?: throw e
+            offline = true
+            copiaDe = salva.second
+            salva.first
+        }
+        return local {
+            limparAntigas(uid)
+            Carregamento(
+                catalogo = copia.catalogo,
+                ficha = copia.ficha,
+                historico = juntarHistorico(copia.historico, sessoesFinalizadasLocais(uid)),
+                descansoPadraoS = copia.descansoPadraoS,
+                sessaoAberta = q.sessaoAberta(uid).executeAsOneOrNull()?.let { sessaoComSeries(it.id, it.treino_id, it.inicio, it.fim) },
+                offline = offline,
+                copiaDeMillis = copiaDe,
+            )
+        }
+    }
+
+    override fun pendentes(): Flow<Long> {
+        val uid = usuarioId() ?: return flowOf(0L)
+        return q.pendentes(uid).asFlow().mapToOne(Dispatchers.IO)
+    }
+
+    override suspend fun criarExercicio(exercicio: Exercicio): Exercicio = remoto.criarExercicio(exercicio)
+
+    override suspend fun salvarFicha(ficha: Ficha): Ficha = remoto.salvarFicha(ficha)
+
+    @OptIn(ExperimentalUuidApi::class)
+    override suspend fun iniciarSessao(treinoId: String?, inicioMillis: Long): Sessao {
+        val id = Uuid.random().toString()
+        local { q.inserirSessao(id, uid(), treinoId, inicioMillis) }
+        aoMudar()
+        return Sessao(id = id, inicioMillis = inicioMillis, treinoId = treinoId)
+    }
+
+    @OptIn(ExperimentalUuidApi::class)
+    override suspend fun registrarSerie(sessaoId: String, serie: Serie): String {
+        val id = Uuid.random().toString()
+        local {
+            q.inserirSerie(
+                id, sessaoId, serie.exercicioId, serie.exercicioPrevistoId, serie.numero.toLong(),
+                serie.pesoKg, serie.reps.toLong(), serie.feitaEmMillis, if (serie.recorde) 1L else 0L,
+            )
+        }
+        aoMudar()
+        return id
+    }
+
+    override suspend fun apagarSerie(serieId: String) {
+        local {
+            val serie = q.seriePorId(serieId).executeAsOneOrNull() ?: return@local
+            // Ainda nao enviada: some daqui e pronto. Ja enviada: o Sincronizador apaga no Supabase.
+            if (serie.enviada == 0L) q.apagarSerie(serieId) else q.marcarSerieRemovida(serieId)
+        }
+        aoMudar()
+    }
+
+    override suspend fun finalizarSessao(sessaoId: String, fimMillis: Long) {
+        local { q.finalizarSessao(fimMillis, sessaoId) }
+        aoMudar()
+    }
+
+    override suspend fun descartarSessao(sessaoId: String) {
+        local { q.descartarSessao(sessaoId) }
+        aoMudar()
+    }
+
+    // --- Apoio ---------------------------------------------------------------------------
+
+    private suspend fun <T> local(bloco: () -> T): T = withContext(Dispatchers.IO) { bloco() }
+
+    private fun sessaoComSeries(id: String, treinoId: String?, inicio: Long, fim: Long?): Sessao = Sessao(
+        id = id,
+        inicioMillis = inicio,
+        fimMillis = fim,
+        treinoId = treinoId,
+        series = q.seriesDaSessao(id).executeAsList().map { it.dominio() },
+    )
+
+    private fun sessoesFinalizadasLocais(uid: String): List<Sessao> =
+        q.sessoesFinalizadas(uid).executeAsList().map { sessaoComSeries(it.id, it.treino_id, it.inicio, it.fim) }
+
+    private fun limparAntigas(uid: String) {
+        q.transaction {
+            val limite = agora() - DIAS_NO_APARELHO * DIA_MS
+            q.sessoesFinalizadas(uid).executeAsList()
+                .filter { it.versao_enviada == it.versao && it.inicio < limite }
+                .filter { s -> q.seriesDaSessao(s.id).executeAsList().all { it.enviada == 1L } }
+                .forEach { s ->
+                    q.apagarSeriesDaSessao(s.id)
+                    q.apagarSessao(s.id)
+                }
+        }
+    }
+
+    private suspend fun salvarCopia(uid: String, copia: CopiaRemota) = local {
+        q.salvarCache(uid, CHAVE_COPIA, json.encodeToString(CopiaRemota.serializer(), copia), agora())
+    }
+
+    /** Copia salva e quando foi salva; nulo se nao houver ou se o formato mudou. */
+    private suspend fun lerCopia(uid: String): Pair<CopiaRemota, Long>? = local {
+        val linha = q.lerCache(uid, CHAVE_COPIA).executeAsOneOrNull() ?: return@local null
+        runCatching { json.decodeFromString(CopiaRemota.serializer(), linha.json) }.getOrNull()?.let { it to linha.atualizado_em }
+    }
+
+    companion object {
+        private const val CHAVE_COPIA = "dados_treino_v1"
+        private const val DIA_MS = 86_400_000L
+
+        /** Sessoes ja enviadas ficam no aparelho por este tempo (para abrir offline com o historico recente). */
+        const val DIAS_NO_APARELHO = 30L
+
+        private val json = Json { ignoreUnknownKeys = true }
+
+        /** Junta o historico do Supabase com o do aparelho; a versao do aparelho prevalece. */
+        fun juntarHistorico(remoto: List<Sessao>, local: List<Sessao>): List<Sessao> {
+            val ids = local.map { it.id }.toSet()
+            return (local + remoto.filter { it.id !in ids }).sortedByDescending { it.inicioMillis }
+        }
+    }
+}
+
+/** O que vem do Supabase e fica guardado no aparelho. */
+@Serializable
+internal data class CopiaRemota(
+    val catalogo: Catalogo,
+    val ficha: Ficha?,
+    val historico: List<Sessao>,
+    val descansoPadraoS: Int,
+)
+
+internal fun Serie_local.dominio() = Serie(
+    exercicioId = exercicio_id,
+    numero = numero.toInt(),
+    pesoKg = peso_kg,
+    reps = reps.toInt(),
+    feitaEmMillis = feita_em,
+    exercicioPrevistoId = exercicio_previsto_id,
+    id = id,
+    recorde = recorde == 1L,
+)

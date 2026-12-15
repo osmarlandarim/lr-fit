@@ -83,13 +83,13 @@ fun TelaInicio(
                 Mensagem(estado.erro ?: "Não foi possível carregar.", erro = true)
                 Button(onClick = acoes.aoRecarregar) { Text("Tentar de novo") }
             }
-            else -> Conteudo(dados, iniciando, erroAoIniciar ?: estado.erro, acoes, Modifier.padding(padding))
+            else -> Conteudo(dados, estado.pendentes, iniciando, erroAoIniciar ?: estado.erro, acoes, Modifier.padding(padding))
         }
     }
 }
 
 @Composable
-private fun Conteudo(dados: DadosTreino, iniciando: Boolean, erro: String?, acoes: AcoesInicio, modifier: Modifier) {
+private fun Conteudo(dados: DadosTreino, pendentes: Long, iniciando: Boolean, erro: String?, acoes: AcoesInicio, modifier: Modifier) {
     val ficha = dados.ficha
     val sugestao = dados.treinoDoDia
     val aberta = dados.sessaoAberta
@@ -99,6 +99,7 @@ private fun Conteudo(dados: DadosTreino, iniciando: Boolean, erro: String?, acoe
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (erro != null) item { Mensagem(erro, erro = true) }
+        if (dados.offline || pendentes > 0) item { AvisoSincronizacao(dados, pendentes, acoes.aoRecarregar) }
 
         if (aberta != null) {
             item {
@@ -215,6 +216,30 @@ private fun CartaoTreinoDoDia(treino: Treino, dados: DadosTreino, iniciando: Boo
             ) {
                 Text(if (iniciando) "Iniciando…" else "Iniciar treino")
             }
+        }
+    }
+}
+
+/** Sem internet e/ou treino ainda nao enviado ao Supabase. */
+@Composable
+private fun AvisoSincronizacao(dados: DadosTreino, pendentes: Long, aoRecarregar: () -> Unit) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (dados.offline) {
+                Text("Sem internet", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "O treino funciona normalmente e fica salvo no aparelho." +
+                        (dados.copiaDeMillis?.let { " Ficha e histórico de ${data(it)} às ${hora(it)}." } ?: ""),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            if (pendentes > 0) {
+                Text(
+                    "Treino salvo no aparelho, aguardando internet para sincronizar.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            if (dados.offline) TextButton(onClick = aoRecarregar) { Text("Tentar de novo") }
         }
     }
 }

@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import app.lrfit.android.descanso.CronometroTreino
+import app.lrfit.android.descanso.TreinoAtivo
 import app.lrfit.android.ui.Formatos
 import app.lrfit.android.ui.treino.DadosTreino
 import app.lrfit.android.ui.treino.mensagemErro
@@ -54,14 +56,11 @@ data class ExercicioUi(
     val concluido: Boolean get() = series.isNotEmpty() && series.all { it.feita }
 }
 
-data class Descanso(val fimMillis: Long, val totalS: Int, val proximo: String?)
-
 data class SessaoUi(
     val sessaoId: String? = null,
     val treinoNome: String = "",
     val inicioMillis: Long = 0,
     val exercicios: List<ExercicioUi> = emptyList(),
-    val descanso: Descanso? = null,
     /** Indice do exercicio aberto na tela de troca (RF03). */
     val trocando: Int? = null,
     val iniciando: Boolean = false,
@@ -91,11 +90,16 @@ data class SessaoUi(
 /** RF04 / RF05 / RF06 — Execucao do treino, serie a serie. */
 class SessaoViewModel(
     private val repositorio: TreinoRepositorio,
+    /** Cronometro do treino e do descanso, compartilhado com a notificacao. */
+    private val cronometro: CronometroTreino,
     private val agora: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
 
     private val _ui = MutableStateFlow(SessaoUi())
     val ui: StateFlow<SessaoUi> = _ui.asStateFlow()
+
+    /** Treino e descanso em andamento (o mesmo estado da notificacao). */
+    val treinoAtivo: StateFlow<TreinoAtivo?> = cronometro.estado
 
     private lateinit var dados: DadosTreino
 
@@ -115,6 +119,7 @@ class SessaoViewModel(
                     inicioMillis = sessao.inicioMillis,
                     exercicios = treino.itens.map { montar(it, it.exercicioId) },
                 )
+                cronometro.iniciarTreino(treino.nome, sessao.inicioMillis)
                 aoIniciar()
             } catch (e: CancellationException) {
                 throw e
@@ -159,6 +164,7 @@ class SessaoViewModel(
             inicioMillis = aberta.inicioMillis,
             exercicios = exercicios,
         )
+        cronometro.iniciarTreino(treino?.nome ?: "Treino", aberta.inicioMillis)
     }
 
     fun alterarPeso(ex: Int, serie: Int, texto: String) =
@@ -206,7 +212,7 @@ class SessaoViewModel(
         )
         val recorde = Execucao.recordes(nova, dados.historico, feitasDoExercicio).isNotEmpty()
         editarSerie(ex, indice) { it.copy(feita = true, feitaEmMillis = momento, recorde = recorde, pendente = true) }
-        iniciarDescanso(ex, indice, momento)
+        iniciarDescanso(ex, indice)
         salvar(ex, indice, nova.copy(recorde = recorde))
     }
 
@@ -232,7 +238,7 @@ class SessaoViewModel(
 
     private fun desmarcar(ex: Int, indice: Int, serie: SerieUi) {
         editarSerie(ex, indice) { it.copy(feita = false, id = null, feitaEmMillis = null, recorde = false, pendente = false) }
-        _ui.update { it.copy(descanso = null) }
+        cronometro.encerrarDescanso()
         val id = serie.id ?: return
         viewModelScope.launch {
             try {
@@ -263,7 +269,7 @@ class SessaoViewModel(
 
     // --- RF05: descanso -----------------------------------------------------------------
 
-    private fun iniciarDescanso(ex: Int, indice: Int, momento: Long) {
+    private fun iniciarDescanso(ex: Int, indice: Int) {
         val exercicio = _ui.value.exercicios[ex]
         val segundos = exercicio.descansoS ?: dados.descansoPadraoS
         if (segundos <= 0) return
@@ -272,16 +278,12 @@ class SessaoViewModel(
         val proximo = if (ultimaDoExercicio) {
             _ui.value.exercicios.drop(ex + 1).firstOrNull { !it.concluido }?.let { dados.catalogo.nomeExercicio(it.executadoId) }
         } else null
-        _ui.update { it.copy(descanso = Descanso(momento + segundos * 1000L, segundos, proximo)) }
+        cronometro.iniciarDescanso(segundos, proximo)
     }
 
-    fun ajustarDescanso(deltaS: Int) = _ui.update { s ->
-        val d = s.descanso ?: return@update s
-        val fim = maxOf(agora(), d.fimMillis + deltaS * 1000L)
-        s.copy(descanso = d.copy(fimMillis = fim, totalS = maxOf(1, d.totalS + deltaS)))
-    }
+    fun ajustarDescanso(deltaS: Int) = cronometro.ajustarDescanso(deltaS)
 
-    fun pularDescanso() = _ui.update { it.copy(descanso = null) }
+    fun pularDescanso() = cronometro.encerrarDescanso()
 
     // --- RF03: troca ---------------------------------------------------------------------
 
@@ -306,7 +308,8 @@ class SessaoViewModel(
     /** Grava o que ficou pendente, fecha a sessao e mostra o resumo (RF06 / RF14). */
     fun finalizar() {
         val sessaoId = _ui.value.sessaoId ?: return
-        _ui.update { it.copy(finalizando = true, erro = null, descanso = null) }
+        cronometro.encerrarDescanso()
+        _ui.update { it.copy(finalizando = true, erro = null) }
         viewModelScope.launch {
             try {
                 gravacoes.toList().joinAll()
@@ -323,6 +326,7 @@ class SessaoViewModel(
                 val fim = agora()
                 repositorio.finalizarSessao(sessaoId, fim)
                 val resumo = Execucao.resumo(_ui.value.seriesFeitas, _ui.value.inicioMillis, fim, dados.catalogo.exercicios)
+                cronometro.encerrarTreino()
                 _ui.update { it.copy(finalizando = false, resumo = resumo) }
             } catch (e: CancellationException) {
                 throw e
@@ -339,6 +343,7 @@ class SessaoViewModel(
         viewModelScope.launch {
             try {
                 repositorio.descartarSessao(sessaoId)
+                cronometro.encerrarTreino()
                 _ui.value = SessaoUi()
                 aoDescartar()
             } catch (e: CancellationException) {
@@ -350,6 +355,7 @@ class SessaoViewModel(
     }
 
     fun encerrar() {
+        cronometro.encerrarTreino()
         _ui.value = SessaoUi()
     }
 
@@ -386,8 +392,8 @@ class SessaoViewModel(
     }
 
     companion object {
-        fun fabrica(repositorio: TreinoRepositorio): ViewModelProvider.Factory = viewModelFactory {
-            initializer { SessaoViewModel(repositorio) }
+        fun fabrica(repositorio: TreinoRepositorio, cronometro: CronometroTreino): ViewModelProvider.Factory = viewModelFactory {
+            initializer { SessaoViewModel(repositorio, cronometro) }
         }
     }
 }

@@ -6,6 +6,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import app.lrfit.android.descanso.TreinoService
 import app.lrfit.android.ui.AppRaiz
 import app.lrfit.android.ui.LrFitTheme
 import app.lrfit.android.ui.auth.AuthViewModel
@@ -14,6 +18,9 @@ import app.lrfit.android.ui.sessao.SessaoViewModel
 import app.lrfit.android.ui.treino.TreinoViewModel
 import app.lrfit.shared.supabase.LinksApp
 import io.github.jan.supabase.auth.handleDeeplinks
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
@@ -22,12 +29,13 @@ class MainActivity : ComponentActivity() {
     private val authViewModel: AuthViewModel by viewModels { AuthViewModel.fabrica(app.authRepositorio) }
     private val treinoViewModel: TreinoViewModel by viewModels { TreinoViewModel.fabrica(app.treinoRepositorio) }
     private val editorViewModel: EditorFichaViewModel by viewModels { EditorFichaViewModel.fabrica(app.treinoRepositorio) }
-    private val sessaoViewModel: SessaoViewModel by viewModels { SessaoViewModel.fabrica(app.treinoRepositorio) }
+    private val sessaoViewModel: SessaoViewModel by viewModels { SessaoViewModel.fabrica(app.treinoRepositorio, app.cronometro) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         tratarLink(intent)
+        manterNotificacaoDoTreino()
         setContent {
             LrFitTheme {
                 AppRaiz(authViewModel, treinoViewModel, editorViewModel, sessaoViewModel)
@@ -38,6 +46,20 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         tratarLink(intent)
+    }
+
+    /**
+     * Com treino em andamento, mantem o servico da notificacao (descanso com a tela bloqueada).
+     * O servico so pode ser iniciado com o app aberto; ele se encerra sozinho quando o treino acaba.
+     */
+    private fun manterNotificacaoDoTreino() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                app.cronometro.estado.map { it != null }.distinctUntilChanged().collect { ativo ->
+                    if (ativo) TreinoService.iniciar(this@MainActivity)
+                }
+            }
+        }
     }
 
     /** Links dos e-mails do Supabase: confirmacao de conta (entra direto) e nova senha. */

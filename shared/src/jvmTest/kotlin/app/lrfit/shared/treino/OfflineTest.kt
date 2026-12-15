@@ -1,0 +1,156 @@
+package app.lrfit.shared.treino
+
+import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import app.lrfit.shared.db.BancoLrFit
+import app.lrfit.shared.domain.Exercicio
+import app.lrfit.shared.domain.Ficha
+import app.lrfit.shared.domain.Serie
+import app.lrfit.shared.domain.Sessao
+import app.lrfit.shared.domain.Treino
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** Supabase de mentira: guarda em memoria e pode ficar "sem internet". */
+private class RemotoFalso : TreinoRemoto {
+    var semInternet = false
+    val sessoes = mutableMapOf<String, Triple<String?, Long, Long?>>()
+    val series = mutableMapOf<String, Pair<String, Serie>>()
+    var historicoRemoto = listOf<Sessao>()
+
+    private fun rede() { if (semInternet) throw java.io.IOException("sem internet") }
+
+    override suspend fun catalogo(): Catalogo { rede(); return Catalogo(mapOf("supino" to Exercicio("supino", "Supino", "peitoral")), emptyMap()) }
+    override suspend fun criarExercicio(exercicio: Exercicio): Exercicio { rede(); return exercicio }
+    override suspend fun fichaAtiva(): Ficha? { rede(); return Ficha("f", "Minha ficha", listOf(Treino("a", "A"))) }
+    override suspend fun salvarFicha(ficha: Ficha): Ficha { rede(); return ficha }
+    override suspend fun historico(): List<Sessao> { rede(); return historicoRemoto }
+    override suspend fun descansoPadraoS(): Int { rede(); return 90 }
+
+    override suspend fun enviarSessao(id: String, treinoId: String?, inicioMillis: Long, fimMillis: Long?) {
+        rede(); sessoes[id] = Triple(treinoId, inicioMillis, fimMillis)
+    }
+    override suspend fun apagarSessao(id: String) {
+        rede(); sessoes.remove(id); series.entries.removeAll { it.value.first == id }
+    }
+    override suspend fun enviarSerie(sessaoId: String, serie: Serie) {
+        rede(); check(sessaoId in sessoes) { "FK: sessao nao existe" }; series[serie.id!!] = sessaoId to serie
+    }
+    override suspend fun apagarSerie(id: String) { rede(); series.remove(id) }
+}
+
+class OfflineTest {
+
+    private val remoto = RemotoFalso()
+    private val banco = BancoLrFit(JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).also { BancoLrFit.Schema.create(it) })
+    private var mudancas = 0
+    private var relogio = 1_000_000L
+    private val repo = TreinoRepositorioOffline(remoto, banco, { "u1" }, { mudancas++ }, { relogio })
+    private val sincronizador = Sincronizador(remoto, banco) { "u1" }
+
+    private fun serie(n: Int, kg: Double = 40.0) = Serie("supino", n, kg, 10, relogio + n)
+
+    @Test
+    fun `treino inteiro sem internet e enviado quando a conexao volta`() = runTest {
+        repo.carregar() // online: guarda a copia
+        remoto.semInternet = true
+
+        val dados = repo.carregar()
+        assertTrue(dados.offline)
+        assertEquals("Minha ficha", dados.ficha?.nome)
+        assertEquals(90, dados.descansoPadraoS)
+
+        val sessao = repo.iniciarSessao("a", relogio)
+        repo.registrarSerie(sessao.id, serie(1))
+        repo.registrarSerie(sessao.id, serie(2))
+        repo.finalizarSessao(sessao.id, relogio + 60_000)
+        assertTrue(mudancas >= 4)
+        assertEquals(3L, repo.pendentes().first())
+
+        // Offline, o treino feito ja aparece no historico (carga da ultima vez no proximo treino).
+        val depois = repo.carregar()
+        assertEquals(sessao.id, depois.historico.first().id)
+        assertEquals(2, depois.historico.first().series.size)
+        assertNull(depois.sessaoAberta)
+
+        assertFailsWith<java.io.IOException> { sincronizador.sincronizar() }
+
+        remoto.semInternet = false
+        sincronizador.sincronizar()
+        assertEquals(relogio + 60_000, remoto.sessoes[sessao.id]?.third)
+        assertEquals(2, remoto.series.size)
+        assertEquals(0L, repo.pendentes().first())
+
+        // Rodar de novo nao duplica nem envia nada.
+        sincronizador.sincronizar()
+        assertEquals(2, remoto.series.size)
+    }
+
+    @Test
+    fun `treino em andamento e retomado do aparelho`() = runTest {
+        val sessao = repo.iniciarSessao("a", relogio)
+        repo.registrarSerie(sessao.id, serie(1))
+        val aberta = repo.carregar().sessaoAberta
+        assertEquals(sessao.id, aberta?.id)
+        assertEquals(1, aberta?.series?.size)
+    }
+
+    @Test
+    fun `serie desmarcada depois de enviada e apagada no Supabase`() = runTest {
+        val sessao = repo.iniciarSessao("a", relogio)
+        val id = repo.registrarSerie(sessao.id, serie(1))
+        sincronizador.sincronizar()
+        assertTrue(id in remoto.series)
+
+        repo.apagarSerie(id)
+        assertEquals(1L, repo.pendentes().first())
+        sincronizador.sincronizar()
+        assertFalse(id in remoto.series)
+        assertEquals(0L, repo.pendentes().first())
+    }
+
+    @Test
+    fun `serie desmarcada antes de enviar nunca vai ao Supabase`() = runTest {
+        val sessao = repo.iniciarSessao("a", relogio)
+        val id = repo.registrarSerie(sessao.id, serie(1))
+        repo.apagarSerie(id)
+        sincronizador.sincronizar()
+        assertTrue(remoto.series.isEmpty())
+        assertEquals(1, remoto.sessoes.size)
+    }
+
+    @Test
+    fun `treino cancelado some do aparelho e do Supabase`() = runTest {
+        val sessao = repo.iniciarSessao("a", relogio)
+        repo.registrarSerie(sessao.id, serie(1))
+        sincronizador.sincronizar()
+        assertEquals(1, remoto.series.size)
+
+        repo.descartarSessao(sessao.id)
+        sincronizador.sincronizar()
+        assertTrue(remoto.sessoes.isEmpty())
+        assertTrue(remoto.series.isEmpty())
+        assertNull(repo.carregar().sessaoAberta)
+        assertEquals(0L, repo.pendentes().first())
+    }
+
+    @Test
+    fun `sem internet e sem copia salva da erro`() = runTest {
+        remoto.semInternet = true
+        assertFailsWith<java.io.IOException> { repo.carregar() }
+    }
+
+    @Test
+    fun `historico do aparelho prevalece sobre o do Supabase`() {
+        val remotas = listOf(Sessao("x", 10), Sessao("y", 30))
+        val locais = listOf(Sessao("y", 30, series = listOf(Serie("supino", 1, 50.0, 5, 31))), Sessao("z", 20))
+        val junto = TreinoRepositorioOffline.juntarHistorico(remotas, locais)
+        assertEquals(listOf("y", "z", "x"), junto.map { it.id })
+        assertEquals(1, junto.first().series.size)
+    }
+}

@@ -1,0 +1,134 @@
+-- Banco local do LR-FIT (offline-first, requisito "Offline" da spec).
+-- O treino inteiro e gravado aqui primeiro; o Sincronizador envia ao Supabase quando houver internet.
+-- Os ids sao UUIDs gerados no aparelho e sao os mesmos no Supabase, entao reenviar nao duplica.
+-- Datas em epoch millis (UTC).
+
+CREATE TABLE sessao_local (
+  id TEXT NOT NULL PRIMARY KEY,
+  usuario_id TEXT NOT NULL,
+  treino_id TEXT,
+  inicio INTEGER NOT NULL,
+  fim INTEGER,
+  -- Treino cancelado: sera apagado do Supabase e depois daqui.
+  descartada INTEGER NOT NULL DEFAULT 0,
+  -- Sobe a cada mudanca; a sincronizacao so marca como enviada a versao que enviou.
+  versao INTEGER NOT NULL DEFAULT 1,
+  versao_enviada INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX sessao_local_usuario ON sessao_local (usuario_id, inicio);
+
+CREATE TABLE serie_local (
+  id TEXT NOT NULL PRIMARY KEY,
+  sessao_id TEXT NOT NULL,
+  exercicio_id TEXT NOT NULL,
+  exercicio_previsto_id TEXT,
+  numero INTEGER NOT NULL,
+  peso_kg REAL NOT NULL,
+  reps INTEGER NOT NULL,
+  feita_em INTEGER NOT NULL,
+  recorde INTEGER NOT NULL DEFAULT 0,
+  -- Serie desmarcada depois de enviada: sera apagada do Supabase e depois daqui.
+  removida INTEGER NOT NULL DEFAULT 0,
+  enviada INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX serie_local_sessao ON serie_local (sessao_id);
+
+-- Copia dos dados lidos do Supabase (catalogo, ficha, historico...) para abrir o app sem internet.
+CREATE TABLE cache (
+  usuario_id TEXT NOT NULL,
+  chave TEXT NOT NULL,
+  json TEXT NOT NULL,
+  atualizado_em INTEGER NOT NULL,
+  PRIMARY KEY (usuario_id, chave)
+);
+
+-- Sessoes ---------------------------------------------------------------------------------
+
+inserirSessao:
+INSERT INTO sessao_local (id, usuario_id, treino_id, inicio) VALUES (?, ?, ?, ?);
+
+sessaoPorId:
+SELECT * FROM sessao_local WHERE id = ?;
+
+sessaoAberta:
+SELECT * FROM sessao_local
+WHERE usuario_id = ? AND fim IS NULL AND descartada = 0
+ORDER BY inicio DESC
+LIMIT 1;
+
+sessoesFinalizadas:
+SELECT * FROM sessao_local
+WHERE usuario_id = ? AND fim IS NOT NULL AND descartada = 0
+ORDER BY inicio DESC;
+
+finalizarSessao:
+UPDATE sessao_local SET fim = ?, versao = versao + 1 WHERE id = ?;
+
+descartarSessao:
+UPDATE sessao_local SET descartada = 1, versao = versao + 1 WHERE id = ?;
+
+sessoesParaEnviar:
+SELECT * FROM sessao_local WHERE usuario_id = ? AND versao_enviada < versao ORDER BY inicio;
+
+marcarSessaoEnviada:
+UPDATE sessao_local SET versao_enviada = ? WHERE id = ?;
+
+apagarSessao:
+DELETE FROM sessao_local WHERE id = ?;
+
+-- Remove do aparelho sessoes ja enviadas e antigas (o Supabase guarda o historico).
+limparSessoesAntigas:
+DELETE FROM sessao_local
+WHERE usuario_id = ? AND fim IS NOT NULL AND versao_enviada = versao AND inicio < ?;
+
+-- Series ----------------------------------------------------------------------------------
+
+inserirSerie:
+INSERT INTO serie_local (id, sessao_id, exercicio_id, exercicio_previsto_id, numero, peso_kg, reps, feita_em, recorde)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+seriesDaSessao:
+SELECT * FROM serie_local WHERE sessao_id = ? AND removida = 0 ORDER BY feita_em;
+
+seriePorId:
+SELECT * FROM serie_local WHERE id = ?;
+
+marcarSerieRemovida:
+UPDATE serie_local SET removida = 1 WHERE id = ?;
+
+apagarSerie:
+DELETE FROM serie_local WHERE id = ?;
+
+apagarSeriesDaSessao:
+DELETE FROM serie_local WHERE sessao_id = ?;
+
+seriesParaEnviar:
+SELECT serie_local.* FROM serie_local
+JOIN sessao_local ON sessao_local.id = serie_local.sessao_id
+WHERE sessao_local.usuario_id = ? AND sessao_local.descartada = 0 AND serie_local.enviada = 0
+ORDER BY serie_local.feita_em;
+
+seriesParaApagar:
+SELECT serie_local.* FROM serie_local
+JOIN sessao_local ON sessao_local.id = serie_local.sessao_id
+WHERE sessao_local.usuario_id = ? AND serie_local.removida = 1;
+
+marcarSerieEnviada:
+UPDATE serie_local SET enviada = 1 WHERE id = ?;
+
+-- Quantas mudancas ainda nao chegaram ao Supabase (aviso na tela inicial).
+pendentes:
+SELECT
+  (SELECT count(*) FROM sessao_local WHERE usuario_id = :usuario AND versao_enviada < versao) +
+  (SELECT count(*) FROM serie_local JOIN sessao_local ON sessao_local.id = serie_local.sessao_id
+     WHERE sessao_local.usuario_id = :usuario AND (serie_local.enviada = 0 OR serie_local.removida = 1));
+
+-- Cache -----------------------------------------------------------------------------------
+
+salvarCache:
+INSERT OR REPLACE INTO cache (usuario_id, chave, json, atualizado_em) VALUES (?, ?, ?, ?);
+
+lerCache:
+SELECT * FROM cache WHERE usuario_id = ? AND chave = ?;

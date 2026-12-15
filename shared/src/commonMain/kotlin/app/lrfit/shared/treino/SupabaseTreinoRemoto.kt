@@ -18,8 +18,8 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlin.time.Instant
 
-/** [TreinoRepositorio] direto no Supabase (Postgrest). O RLS garante que cada usuaria so ve o que e dela. */
-class SupabaseTreinoRepositorio(private val supabase: SupabaseClient) : TreinoRepositorio {
+/** [TreinoRemoto] no Supabase (Postgrest). O RLS garante que cada usuaria so ve o que e dela. */
+class SupabaseTreinoRemoto(private val supabase: SupabaseClient) : TreinoRemoto {
 
     private val usuarioId: String
         get() = supabase.auth.currentUserOrNull()?.id ?: error("Sem usuário logado")
@@ -135,55 +135,35 @@ class SupabaseTreinoRepositorio(private val supabase: SupabaseClient) : TreinoRe
             .sortedByDescending { it.inicioMillis }
     }
 
-    override suspend fun sessaoAberta(): Sessao? {
-        val sessao = supabase.from("sessao")
-            .select(Columns.list("id", "treino_id", "inicio", "fim")) {
-                filter { exact("fim", null) }
-                order("inicio", Order.DESCENDING)
-                limit(1)
-            }
-            .decodeList<SessaoDto>()
-            .firstOrNull() ?: return null
-        val series = supabase.from("serie")
-            .select(Columns.raw(COLUNAS_SERIE)) { filter { eq("sessao_id", sessao.id) } }
-            .decodeList<SerieDto>()
-        return sessao.dominio(series.map { it.dominio() })
+    override suspend fun enviarSessao(id: String, treinoId: String?, inicioMillis: Long, fimMillis: Long?) {
+        supabase.from("sessao").upsert(
+            NovaSessaoDto(id, usuarioId, treinoId, instante(inicioMillis), fimMillis?.let(::instante)),
+        )
     }
 
-    override suspend fun iniciarSessao(treinoId: String?, inicioMillis: Long): Sessao =
-        supabase.from("sessao")
-            .insert(NovaSessaoDto(usuarioId, treinoId, instante(inicioMillis))) {
-                select(Columns.list("id", "treino_id", "inicio", "fim"))
-            }
-            .decodeSingle<SessaoDto>()
-            .dominio(emptyList())
-
-    override suspend fun registrarSerie(sessaoId: String, serie: Serie): String =
-        supabase.from("serie")
-            .insert(
-                NovaSerieDto(
-                    sessaoId = sessaoId,
-                    exercicioId = serie.exercicioId,
-                    exercicioPrevistoId = serie.exercicioPrevistoId,
-                    numero = serie.numero,
-                    pesoKg = serie.pesoKg,
-                    reps = serie.reps,
-                    feitaEm = instante(serie.feitaEmMillis),
-                    recorde = serie.recorde,
-                ),
-            ) { select(Columns.list("id")) }
-            .decodeSingle<IdDto>().id
-
-    override suspend fun apagarSerie(serieId: String) {
-        supabase.from("serie").delete { filter { eq("id", serieId) } }
+    override suspend fun apagarSessao(id: String) {
+        // As series vao junto (on delete cascade).
+        supabase.from("sessao").delete { filter { eq("id", id) } }
     }
 
-    override suspend fun finalizarSessao(sessaoId: String, fimMillis: Long) {
-        supabase.from("sessao").update({ set("fim", instante(fimMillis)) }) { filter { eq("id", sessaoId) } }
+    override suspend fun enviarSerie(sessaoId: String, serie: Serie) {
+        supabase.from("serie").upsert(
+            NovaSerieDto(
+                id = requireNotNull(serie.id) { "Série sem id" },
+                sessaoId = sessaoId,
+                exercicioId = serie.exercicioId,
+                exercicioPrevistoId = serie.exercicioPrevistoId,
+                numero = serie.numero,
+                pesoKg = serie.pesoKg,
+                reps = serie.reps,
+                feitaEm = instante(serie.feitaEmMillis),
+                recorde = serie.recorde,
+            ),
+        )
     }
 
-    override suspend fun descartarSessao(sessaoId: String) {
-        supabase.from("sessao").delete { filter { eq("id", sessaoId) } }
+    override suspend fun apagarSerie(id: String) {
+        supabase.from("serie").delete { filter { eq("id", id) } }
     }
 
     override suspend fun descansoPadraoS(): Int =
@@ -323,8 +303,8 @@ internal data class SessaoDto(
 ) {
     fun dominio(series: List<Serie>) = Sessao(
         id = id,
-        inicioMillis = SupabaseTreinoRepositorio.millis(inicio),
-        fimMillis = fim?.let(SupabaseTreinoRepositorio::millis),
+        inicioMillis = SupabaseTreinoRemoto.millis(inicio),
+        fimMillis = fim?.let(SupabaseTreinoRemoto::millis),
         treinoId = treinoId,
         series = series.sortedBy { it.feitaEmMillis },
     )
@@ -332,9 +312,11 @@ internal data class SessaoDto(
 
 @Serializable
 internal data class NovaSessaoDto(
+    val id: String,
     @SerialName("usuario_id") val usuarioId: String,
     @SerialName("treino_id") val treinoId: String?,
     val inicio: String,
+    val fim: String?,
 )
 
 @Serializable
@@ -355,7 +337,7 @@ internal data class SerieDto(
         numero = numero,
         pesoKg = pesoKg,
         reps = reps,
-        feitaEmMillis = SupabaseTreinoRepositorio.millis(feitaEm),
+        feitaEmMillis = SupabaseTreinoRemoto.millis(feitaEm),
         exercicioPrevistoId = exercicioPrevistoId,
         id = id,
         recorde = recorde,
@@ -364,6 +346,7 @@ internal data class SerieDto(
 
 @Serializable
 internal data class NovaSerieDto(
+    val id: String,
     @SerialName("sessao_id") val sessaoId: String,
     @SerialName("exercicio_id") val exercicioId: String,
     @SerialName("exercicio_previsto_id") val exercicioPrevistoId: String?,

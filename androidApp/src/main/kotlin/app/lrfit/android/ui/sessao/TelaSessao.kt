@@ -1,15 +1,32 @@
 package app.lrfit.android.ui.sessao
 
-import android.content.Context
-import android.os.VibrationEffect
-import android.os.Vibrator
-import android.os.VibratorManager
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.lrfit.android.descanso.Descanso
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -92,6 +109,9 @@ fun TelaSessao(ui: SessaoUi, dados: DadosTreino, vm: SessaoViewModel, aoSair: ()
         return
     }
 
+    val treinoAtivo by vm.treinoAtivo.collectAsStateWithLifecycle()
+    PedirPermissaoNotificacao()
+
     // RF06: tela ligada durante o treino.
     val view = LocalView.current
     DisposableEffect(Unit) {
@@ -137,7 +157,7 @@ fun TelaSessao(ui: SessaoUi, dados: DadosTreino, vm: SessaoViewModel, aoSair: ()
             )
         },
         bottomBar = {
-            val descanso = ui.descanso
+            val descanso = treinoAtivo?.descanso
             if (descanso != null) {
                 BarraDescanso(descanso, agora, aoAjustar = vm::ajustarDescanso, aoPular = vm::pularDescanso)
             }
@@ -251,6 +271,7 @@ private fun CartaoExercicio(
                 }
             }
             HorizontalDivider()
+            CabecalhoSeries()
             ex.series.forEachIndexed { i, s ->
                 LinhaSerie(
                     s = s,
@@ -282,10 +303,10 @@ private fun LinhaSerie(
 ) {
     Column {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("${s.numero}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.width(20.dp))
+            Text("${s.numero}", style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, modifier = Modifier.width(34.dp))
             Ajuste(
                 valor = s.pesoTexto,
-                rotulo = "kg",
+                rotulo = "peso",
                 decimal = true,
                 habilitado = !s.feita,
                 aoMudar = aoAlterarPeso,
@@ -294,7 +315,7 @@ private fun LinhaSerie(
             )
             Ajuste(
                 valor = s.repsTexto,
-                rotulo = "reps",
+                rotulo = "repetições",
                 decimal = false,
                 habilitado = !s.feita,
                 aoMudar = aoAlterarReps,
@@ -320,10 +341,20 @@ private fun LinhaSerie(
                 )
                 Text("Recorde!", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary, fontWeight = FontWeight.Bold)
             }
-            if (s.pendente) {
-                Text("salvando…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
         }
+    }
+}
+
+/** Titulos das colunas, alinhados com [LinhaSerie] (no lugar do rotulo dentro de cada campo). */
+@Composable
+private fun CabecalhoSeries() {
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        val estilo = MaterialTheme.typography.labelMedium
+        val cor = MaterialTheme.colorScheme.onSurfaceVariant
+        Text("Série", style = estilo, color = cor, maxLines = 1, modifier = Modifier.width(34.dp))
+        Text("Peso (kg)", style = estilo, color = cor, textAlign = TextAlign.Center, modifier = Modifier.weight(1.15f))
+        Text("Repetições", style = estilo, color = cor, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+        Spacer(Modifier.width(48.dp))
     }
 }
 
@@ -342,15 +373,37 @@ private fun Ajuste(
         IconButton(onClick = { aoSomar(-1) }, enabled = habilitado, modifier = Modifier.size(32.dp)) {
             Icon(painterResource(R.drawable.ic_menos), contentDescription = "Diminuir $rotulo", modifier = Modifier.size(18.dp))
         }
-        OutlinedTextField(
-            value = valor,
-            onValueChange = aoMudar,
+        // Campo compacto: o OutlinedTextField tem margem interna grande e cortava "10" nesta largura.
+        val cores = MaterialTheme.colorScheme
+        val estado = rememberTextFieldState(valor)
+        val valorAtual by rememberUpdatedState(valor)
+        val aoMudarAtual by rememberUpdatedState(aoMudar)
+        // Valor mudou por fora (botoes +/-, troca de exercicio): mostra no campo.
+        LaunchedEffect(valor) {
+            if (estado.text.toString() != valor) estado.setTextAndPlaceCursorAtEnd(valor)
+        }
+        // Digitacao: avisa a tela.
+        LaunchedEffect(estado) {
+            snapshotFlow { estado.text.toString() }.collect { if (it != valorAtual) aoMudarAtual(it) }
+        }
+        BasicTextField(
+            state = estado,
             enabled = habilitado,
-            singleLine = true,
-            label = { Text(rotulo) },
-            textStyle = MaterialTheme.typography.bodyLarge.copy(textAlign = TextAlign.Center),
+            lineLimits = TextFieldLineLimits.SingleLine,
+            textStyle = MaterialTheme.typography.titleMedium.copy(
+                textAlign = TextAlign.Center,
+                color = if (habilitado) cores.onSurface else cores.onSurface.copy(alpha = 0.6f),
+            ),
+            cursorBrush = SolidColor(cores.primary),
             keyboardOptions = KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number),
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .height(48.dp)
+                .border(1.dp, if (habilitado) cores.outline else cores.outlineVariant, RoundedCornerShape(8.dp))
+                .semantics { contentDescription = rotulo },
+            decorator = { campo ->
+                Box(Modifier.padding(horizontal = 2.dp), contentAlignment = Alignment.Center) { campo() }
+            },
         )
         IconButton(onClick = { aoSomar(1) }, enabled = habilitado, modifier = Modifier.size(32.dp)) {
             Icon(painterResource(R.drawable.ic_mais), contentDescription = "Aumentar $rotulo", modifier = Modifier.size(18.dp))
@@ -358,15 +411,11 @@ private fun Ajuste(
     }
 }
 
-/** RF05 — Cronometro de descanso fixo no rodape. Vibra ao terminar. */
+/** RF05 — Cronometro de descanso fixo no rodape (a vibracao do fim vem do TreinoService). */
 @Composable
 private fun BarraDescanso(descanso: Descanso, agora: Long, aoAjustar: (Int) -> Unit, aoPular: () -> Unit) {
     val restanteMs = (descanso.fimMillis - agora).coerceAtLeast(0)
     val terminou = restanteMs == 0L
-    val contexto = LocalContext.current
-    LaunchedEffect(descanso.fimMillis, terminou) {
-        if (terminou) vibrar(contexto)
-    }
     Surface(tonalElevation = 6.dp, color = if (terminou) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
             LinearProgressIndicator(
@@ -393,12 +442,22 @@ private fun BarraDescanso(descanso: Descanso, agora: Long, aoAjustar: (Int) -> U
     }
 }
 
-private fun vibrar(contexto: Context) {
-    val vibrador = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-        (contexto.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
-    } else {
-        @Suppress("DEPRECATION")
-        contexto.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+/**
+ * Android 13+: a notificacao do descanso precisa de permissao. Pede uma vez ao abrir o treino;
+ * se negar, o treino funciona igual, so sem o aviso com a tela bloqueada.
+ */
+@Composable
+private fun PedirPermissaoNotificacao() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+    val contexto = LocalContext.current
+    var jaPediu by rememberSaveable { mutableStateOf(false) }
+    val pedir = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(Unit) {
+        val concedida = ContextCompat.checkSelfPermission(contexto, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+        if (!concedida && !jaPediu) {
+            jaPediu = true
+            pedir.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
     }
-    vibrador.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 300, 150, 300), -1))
 }
