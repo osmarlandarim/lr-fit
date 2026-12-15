@@ -47,6 +47,15 @@ interface TreinoRepositorio {
     /** Precisa de internet. Devolve o exercicio com o id do banco. */
     suspend fun criarExercicio(exercicio: Exercicio): Exercicio
 
+    /** Precisa de internet. So exercicios criados pela usuaria. */
+    suspend fun atualizarExercicio(exercicio: Exercicio)
+
+    /**
+     * Precisa de internet. Apaga o exercicio se nunca foi usado; se ja esta em algum treino,
+     * serie ou ficha, arquiva (sai das listas, fica no historico).
+     */
+    suspend fun excluirExercicio(id: String): Exclusao
+
     /**
      * Precisa de internet. Ficha nova (sem id) passa a ser a ativa e arquiva a anterior;
      * com id, atualiza nome, treinos e exercicios mantendo o historico das sessoes.
@@ -67,9 +76,16 @@ interface TreinoRepositorio {
 }
 
 /** Acesso ao Supabase. Todas as funcoes lancam excecao sem internet ou em erro do servidor. */
+enum class Exclusao { APAGADO, ARQUIVADO }
+
 interface TreinoRemoto {
     suspend fun catalogo(): Catalogo
     suspend fun criarExercicio(exercicio: Exercicio): Exercicio
+    suspend fun atualizarExercicio(exercicio: Exercicio)
+    /** Ha serie, ficha ou treino (inclusive arquivados) que usa o exercicio. */
+    suspend fun exercicioEmUso(id: String): Boolean
+    suspend fun arquivarExercicio(id: String)
+    suspend fun apagarExercicio(id: String)
     suspend fun fichaAtiva(): Ficha?
     suspend fun salvarFicha(ficha: Ficha): Ficha
     suspend fun historico(): List<Sessao>

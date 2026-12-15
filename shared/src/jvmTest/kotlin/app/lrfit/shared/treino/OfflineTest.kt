@@ -27,6 +27,13 @@ private class RemotoFalso : TreinoRemoto {
 
     override suspend fun catalogo(): Catalogo { rede(); return Catalogo(mapOf("supino" to Exercicio("supino", "Supino", "peitoral")), emptyMap()) }
     override suspend fun criarExercicio(exercicio: Exercicio): Exercicio { rede(); return exercicio }
+    override suspend fun atualizarExercicio(exercicio: Exercicio) { rede() }
+    var emUsoRemoto = false
+    val arquivados = mutableListOf<String>()
+    val apagados = mutableListOf<String>()
+    override suspend fun exercicioEmUso(id: String): Boolean { rede(); return emUsoRemoto }
+    override suspend fun arquivarExercicio(id: String) { rede(); arquivados += id }
+    override suspend fun apagarExercicio(id: String) { rede(); apagados += id }
     override suspend fun fichaAtiva(): Ficha? { rede(); return Ficha("f", "Minha ficha", listOf(Treino("a", "A"))) }
     override suspend fun salvarFicha(ficha: Ficha): Ficha { rede(); return ficha }
     override suspend fun historico(): List<Sessao> { rede(); return historicoRemoto }
@@ -89,6 +96,23 @@ class OfflineTest {
         // Rodar de novo nao duplica nem envia nada.
         sincronizador.sincronizar()
         assertEquals(2, remoto.series.size)
+    }
+
+    @Test
+    fun `excluir exercicio apaga se nunca usado e arquiva se usado`() = runTest {
+        assertEquals(Exclusao.APAGADO, repo.excluirExercicio("novo"))
+        assertEquals(listOf("novo"), remoto.apagados)
+
+        remoto.emUsoRemoto = true
+        assertEquals(Exclusao.ARQUIVADO, repo.excluirExercicio("usado"))
+        assertEquals(listOf("usado"), remoto.arquivados)
+
+        // Serie feita sem internet, ainda nao enviada, tambem conta como uso.
+        remoto.emUsoRemoto = false
+        val sessao = repo.iniciarSessao("a", relogio)
+        repo.registrarSerie(sessao.id, serie(1))
+        assertEquals(Exclusao.ARQUIVADO, repo.excluirExercicio("supino"))
+        assertEquals(listOf("novo"), remoto.apagados)
     }
 
     @Test

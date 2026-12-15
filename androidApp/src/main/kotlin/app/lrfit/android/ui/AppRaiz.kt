@@ -27,6 +27,11 @@ import app.lrfit.android.ui.auth.TelaAuth
 import app.lrfit.android.ui.auth.TelasAuth
 import app.lrfit.android.ui.auth.acoes
 import app.lrfit.android.ui.evolucao.Periodo
+import app.lrfit.android.ui.exercicios.MeusExerciciosViewModel
+import app.lrfit.android.ui.exercicios.TelaEditarExercicio
+import app.lrfit.android.ui.exercicios.TelaMeusExercicios
+import app.lrfit.android.ui.exercicios.proprios
+import app.lrfit.shared.treino.Exclusao
 import app.lrfit.android.ui.evolucao.TelaEvolucao
 import app.lrfit.android.ui.ficha.EditorFichaViewModel
 import app.lrfit.android.ui.ficha.TelaEditarFicha
@@ -59,6 +64,7 @@ fun AppRaiz(
     editorViewModel: EditorFichaViewModel,
     sessaoViewModel: SessaoViewModel,
     perfilViewModel: PerfilViewModel,
+    meusExerciciosViewModel: MeusExerciciosViewModel,
 ) {
     val sessao by authViewModel.sessao.collectAsStateWithLifecycle()
     val ui by authViewModel.ui.collectAsStateWithLifecycle()
@@ -73,7 +79,7 @@ fun AppRaiz(
                 treinoViewModel.usuarioLogado(logado.usuarioId)
                 perfilViewModel.usuarioLogado(logado.usuarioId)
             }
-            AppLogado(logado.email, AppVms(authViewModel, treinoViewModel, editorViewModel, sessaoViewModel, perfilViewModel))
+            AppLogado(logado.email, AppVms(authViewModel, treinoViewModel, editorViewModel, sessaoViewModel, perfilViewModel, meusExerciciosViewModel))
         }
         else -> TelasAuth(ui, authViewModel.acoes())
     }
@@ -85,6 +91,7 @@ private class AppVms(
     val editor: EditorFichaViewModel,
     val sessao: SessaoViewModel,
     val perfil: PerfilViewModel,
+    val exercicios: MeusExerciciosViewModel,
 )
 
 /** Escolhas das telas de historico/evolucao, mantidas ao trocar de tela. */
@@ -154,6 +161,7 @@ private fun Tela(rota: Rota, email: String?, vms: AppVms, escolhas: Escolhas) {
     val editorUi by vms.editor.ui.collectAsStateWithLifecycle()
     val sessaoUi by vms.sessao.ui.collectAsStateWithLifecycle()
     val perfilUi by vms.perfil.ui.collectAsStateWithLifecycle()
+    val exerciciosUi by vms.exercicios.ui.collectAsStateWithLifecycle()
     val dados = treinoUi.dados
     val perfil = perfilUi.dados
     var mesHistorico by escolhas.mesHistorico
@@ -230,6 +238,7 @@ private fun Tela(rota: Rota, email: String?, vms: AppVms, escolhas: Escolhas) {
         Rota.Perfil -> TelaPerfil(
             email = email,
             ui = perfilUi,
+            exerciciosProprios = dados?.catalogo?.proprios()?.size ?: 0,
             acoes = AcoesPerfil(
                 aoEditar = {
                     vms.perfil.limparErroAoSalvar()
@@ -240,6 +249,10 @@ private fun Tela(rota: Rota, email: String?, vms: AppVms, escolhas: Escolhas) {
                     irPara(Rota.RegistrarMedida(null, Rota.Perfil))
                 },
                 aoVerMedidas = { irPara(Rota.Medidas(Rota.Perfil)) },
+                aoMeusExercicios = {
+                    vms.exercicios.limparAviso()
+                    irPara(Rota.MeusExercicios)
+                },
                 aoRecarregar = vms.perfil::recarregar,
                 aoSair = {
                     vms.sessao.encerrar()
@@ -283,6 +296,45 @@ private fun Tela(rota: Rota, email: String?, vms: AppVms, escolhas: Escolhas) {
             aoApagar = { id -> vms.perfil.apagarMedida(id) { irPara(rota.voltar) } },
             aoVoltar = { irPara(rota.voltar) },
         )
+        Rota.MeusExercicios -> if (dados == null) Carregando() else TelaMeusExercicios(
+            catalogo = dados.catalogo,
+            aviso = exerciciosUi.aviso,
+            offline = dados.offline,
+            aoAbrir = { e ->
+                vms.exercicios.abrir(e)
+                irPara(Rota.EditarExercicio(e.id))
+            },
+            aoVoltar = { irPara(Rota.Perfil) },
+        )
+        is Rota.EditarExercicio -> {
+            val exercicio = dados?.catalogo?.exercicios?.get(rota.exercicioId)
+            val form = exerciciosUi.form
+            if (dados == null || exercicio == null || form == null || exerciciosUi.editandoId != rota.exercicioId) {
+                // Salvou, excluiu ou o exercicio nao existe mais: volta para a lista.
+                LaunchedEffect(rota) { irPara(Rota.MeusExercicios) }
+                Carregando()
+            } else {
+                TelaEditarExercicio(
+                    exercicio = exercicio,
+                    form = form,
+                    catalogo = dados.catalogo,
+                    aoMudar = vms.exercicios::mudar,
+                    aoSalvar = { vms.exercicios.salvar(dados.catalogo.exercicios.values, vms.treino::adicionarAoCatalogo) },
+                    aoExcluir = {
+                        vms.exercicios.excluir(exercicio) { resultado ->
+                            when (resultado) {
+                                Exclusao.APAGADO -> vms.treino.removerDoCatalogo(exercicio.id)
+                                Exclusao.ARQUIVADO -> vms.treino.adicionarAoCatalogo(exercicio.copy(arquivado = true))
+                            }
+                        }
+                    },
+                    aoVoltar = {
+                        vms.exercicios.fechar()
+                        irPara(Rota.MeusExercicios)
+                    },
+                )
+            }
+        }
         Rota.EditarFicha -> if (dados == null) Carregando() else TelaEditarFicha(
             ui = editorUi,
             catalogo = dados.catalogo,

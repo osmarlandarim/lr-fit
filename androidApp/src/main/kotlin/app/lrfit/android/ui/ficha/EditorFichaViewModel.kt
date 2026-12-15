@@ -42,6 +42,28 @@ data class NovoExercicioUi(
     val incrementoTexto: String = Formatos.numero(CadastroExercicio.incrementoPadrao(Equipamento.HALTER)),
     val salvando: Boolean = false,
     val erro: String? = null,
+) {
+    companion object
+}
+
+/** Troca o equipamento e, se o incremento ainda era o sugerido, sugere o do novo equipamento. */
+fun NovoExercicioUi.comEquipamento(equipamento: Equipamento): NovoExercicioUi {
+    val sugeridoAntes = Formatos.numero(CadastroExercicio.incrementoPadrao(this.equipamento))
+    return copy(
+        equipamento = equipamento,
+        incrementoTexto = if (incrementoTexto == sugeridoAntes) {
+            Formatos.numero(CadastroExercicio.incrementoPadrao(equipamento))
+        } else incrementoTexto,
+    )
+}
+
+/** Formulario a partir de um exercicio existente (edicao). */
+fun NovoExercicioUi.Companion.de(e: Exercicio) = NovoExercicioUi(
+    nome = e.nome,
+    musculoPrincipal = e.musculoPrincipal,
+    secundarios = e.musculosSecundarios.toSet(),
+    equipamento = e.equipamento,
+    incrementoTexto = Formatos.numero(e.incrementoKg),
 )
 
 /** RF01 (montagem manual) — cria ou edita a ficha ativa. */
@@ -100,15 +122,7 @@ class EditorFichaViewModel(private val repositorio: TreinoRepositorio) : ViewMod
     }
 
     /** Troca o equipamento e, se o incremento ainda era o sugerido, sugere o do novo equipamento. */
-    fun alterarEquipamento(equipamento: Equipamento) = editarNovoExercicio { n ->
-        val sugeridoAntes = Formatos.numero(CadastroExercicio.incrementoPadrao(n.equipamento))
-        n.copy(
-            equipamento = equipamento,
-            incrementoTexto = if (n.incrementoTexto == sugeridoAntes) {
-                Formatos.numero(CadastroExercicio.incrementoPadrao(equipamento))
-            } else n.incrementoTexto,
-        )
-    }
+    fun alterarEquipamento(equipamento: Equipamento) = editarNovoExercicio { it.comEquipamento(equipamento) }
 
     /**
      * Grava o exercicio na conta da usuaria e coloca no treino atual.

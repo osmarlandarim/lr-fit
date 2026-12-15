@@ -82,6 +82,27 @@ class TreinoRepositorioOffline(
 
     override suspend fun criarExercicio(exercicio: Exercicio): Exercicio = remoto.criarExercicio(exercicio)
 
+    override suspend fun atualizarExercicio(exercicio: Exercicio) = remoto.atualizarExercicio(exercicio)
+
+    override suspend fun excluirExercicio(id: String): Exclusao {
+        // Series ainda nao enviadas tambem contam como uso.
+        val usadoNoAparelho = local { q.exercicioUsadoLocal(id).executeAsOne() > 0 }
+        if (usadoNoAparelho || remoto.exercicioEmUso(id)) {
+            remoto.arquivarExercicio(id)
+            return Exclusao.ARQUIVADO
+        }
+        return try {
+            remoto.apagarExercicio(id)
+            Exclusao.APAGADO
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Passou a ser usado entre a consulta e a exclusao (o banco recusa): arquiva.
+            remoto.arquivarExercicio(id)
+            Exclusao.ARQUIVADO
+        }
+    }
+
     override suspend fun salvarFicha(ficha: Ficha): Ficha = remoto.salvarFicha(ficha)
 
     @OptIn(ExperimentalUuidApi::class)

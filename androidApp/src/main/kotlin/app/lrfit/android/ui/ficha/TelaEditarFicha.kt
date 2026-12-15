@@ -69,7 +69,7 @@ fun TelaEditarFicha(
             ui = novo,
             catalogo = catalogo,
             vm = vm,
-            aoSalvar = { vm.salvarNovoExercicio(catalogo.exercicios.values, aoCriarExercicio) },
+            aoSalvar = { vm.salvarNovoExercicio(catalogo.exercicios.values.filter { !it.arquivado }, aoCriarExercicio) },
         )
         return
     }
@@ -78,7 +78,7 @@ fun TelaEditarFicha(
         TelaEscolherExercicio(
             titulo = "Adicionar exercício",
             subtitulo = treino?.let { "Treino ${it.nome}" },
-            exercicios = catalogo.exercicios.values.sortedBy { it.nome.lowercase() },
+            exercicios = catalogo.exercicios.values.filter { !it.arquivado }.sortedBy { it.nome.lowercase() },
             catalogo = catalogo,
             aoEscolher = { vm.adicionarExercicio(it.id) },
             aoVoltar = { vm.abrirEscolhaExercicio(false) },

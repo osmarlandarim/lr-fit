@@ -1,0 +1,98 @@
+package app.lrfit.android.ui.exercicios
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import app.lrfit.android.ui.Formatos
+import app.lrfit.android.ui.ficha.NovoExercicioUi
+import app.lrfit.android.ui.ficha.de
+import app.lrfit.android.ui.treino.mensagemErro
+import app.lrfit.shared.domain.CadastroExercicio
+import app.lrfit.shared.domain.Exercicio
+import app.lrfit.shared.treino.Exclusao
+import app.lrfit.shared.treino.TreinoRepositorio
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+data class MeusExerciciosUi(
+    /** Exercicio aberto na edicao. */
+    val editandoId: String? = null,
+    val form: NovoExercicioUi? = null,
+    /** Resultado da ultima acao, mostrado na lista. */
+    val aviso: String? = null,
+)
+
+/** RF01 — Edicao e exclusao dos exercicios criados pela usuaria. */
+class MeusExerciciosViewModel(private val repositorio: TreinoRepositorio) : ViewModel() {
+
+    private val _ui = MutableStateFlow(MeusExerciciosUi())
+    val ui: StateFlow<MeusExerciciosUi> = _ui.asStateFlow()
+
+    fun abrir(e: Exercicio) = _ui.update { it.copy(editandoId = e.id, form = NovoExercicioUi.de(e), aviso = null) }
+
+    fun fechar() = _ui.update { it.copy(editandoId = null, form = null) }
+
+    fun mudar(transformar: (NovoExercicioUi) -> NovoExercicioUi) = _ui.update { s ->
+        s.copy(form = s.form?.let { transformar(it).copy(erro = null) })
+    }
+
+    fun limparAviso() = _ui.update { it.copy(aviso = null) }
+
+    /** [catalogo]: todos os exercicios, para nao repetir nome. [aoSalvar] atualiza o catalogo em memoria. */
+    fun salvar(catalogo: Collection<Exercicio>, aoSalvar: (Exercicio) -> Unit) {
+        val id = _ui.value.editandoId ?: return
+        val n = _ui.value.form ?: return
+        val original = catalogo.firstOrNull { it.id == id } ?: return
+        val incremento = Formatos.lerNumero(n.incrementoTexto)
+        val outros = catalogo.filter { it.id != id && !it.arquivado }
+        CadastroExercicio.validar(n.nome, n.musculoPrincipal, incremento, outros)?.let { erro ->
+            _ui.update { s -> s.copy(form = s.form?.copy(erro = erro)) }
+            return
+        }
+        val alterado = original.copy(
+            nome = CadastroExercicio.normalizarNome(n.nome),
+            musculoPrincipal = n.musculoPrincipal!!,
+            musculosSecundarios = n.secundarios.filter { it != n.musculoPrincipal },
+            equipamento = n.equipamento,
+            incrementoKg = incremento!!,
+        )
+        executar { repositorio.atualizarExercicio(alterado); aoSalvar(alterado); "Alterações salvas." }
+    }
+
+    /** [aoExcluir] recebe o resultado: apagado (sai do catalogo) ou arquivado (fica no historico). */
+    fun excluir(e: Exercicio, aoExcluir: (Exclusao) -> Unit) = executar {
+        val resultado = repositorio.excluirExercicio(e.id)
+        aoExcluir(resultado)
+        when (resultado) {
+            Exclusao.APAGADO -> "\"${e.nome}\" foi excluído."
+            Exclusao.ARQUIVADO -> "\"${e.nome}\" saiu da lista. Os treinos em que ele aparece continuam com ele."
+        }
+    }
+
+    private fun executar(acao: suspend () -> String) {
+        if (_ui.value.form?.salvando == true) return
+        _ui.update { s -> s.copy(form = s.form?.copy(salvando = true, erro = null)) }
+        viewModelScope.launch {
+            try {
+                val aviso = acao()
+                _ui.value = MeusExerciciosUi(aviso = aviso)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _ui.update { s -> s.copy(form = s.form?.copy(salvando = false, erro = mensagemErro(e))) }
+            }
+        }
+    }
+
+    companion object {
+        fun fabrica(repositorio: TreinoRepositorio): ViewModelProvider.Factory = viewModelFactory {
+            initializer { MeusExerciciosViewModel(repositorio) }
+        }
+    }
+}

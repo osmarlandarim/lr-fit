@@ -95,6 +95,9 @@ SELECT * FROM serie_local WHERE sessao_id = ? AND removida = 0 ORDER BY feita_em
 seriePorId:
 SELECT * FROM serie_local WHERE id = ?;
 
+exercicioUsadoLocal:
+SELECT count(*) FROM serie_local WHERE (exercicio_id = :id OR exercicio_previsto_id = :id) AND removida = 0;
+
 marcarSerieRemovida:
 UPDATE serie_local SET removida = 1 WHERE id = ?;
 

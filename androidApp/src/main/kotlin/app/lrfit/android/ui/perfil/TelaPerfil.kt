@@ -51,6 +51,7 @@ class AcoesPerfil(
     val aoEditar: () -> Unit,
     val aoRegistrarMedida: () -> Unit,
     val aoVerMedidas: () -> Unit,
+    val aoMeusExercicios: () -> Unit,
     val aoRecarregar: () -> Unit,
     val aoSair: () -> Unit,
 )
@@ -58,7 +59,7 @@ class AcoesPerfil(
 /** RF09 — Aba Perfil: dados pessoais, corpo, preferencias e conta. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TelaPerfil(email: String?, ui: PerfilUi, acoes: AcoesPerfil) {
+fun TelaPerfil(email: String?, ui: PerfilUi, exerciciosProprios: Int, acoes: AcoesPerfil) {
     var confirmarSaida by rememberSaveable { mutableStateOf(false) }
     Scaffold(topBar = { TopAppBar(title = { Text("Perfil") }) }) { padding ->
         val dados = ui.dados
@@ -71,7 +72,7 @@ fun TelaPerfil(email: String?, ui: PerfilUi, acoes: AcoesPerfil) {
                 Button(onClick = acoes.aoRecarregar) { Text("Tentar de novo") }
                 TextButton(onClick = { confirmarSaida = true }) { Text("Sair da conta") }
             }
-            else -> Conteudo(email, dados, acoes, aoSair = { confirmarSaida = true }, Modifier.padding(padding))
+            else -> Conteudo(email, dados, exerciciosProprios, acoes, aoSair = { confirmarSaida = true }, Modifier.padding(padding))
         }
     }
     if (confirmarSaida) {
@@ -86,7 +87,7 @@ fun TelaPerfil(email: String?, ui: PerfilUi, acoes: AcoesPerfil) {
 }
 
 @Composable
-private fun Conteudo(email: String?, dados: PerfilRepositorio.Dados, acoes: AcoesPerfil, aoSair: () -> Unit, modifier: Modifier) {
+private fun Conteudo(email: String?, dados: PerfilRepositorio.Dados, exerciciosProprios: Int, acoes: AcoesPerfil, aoSair: () -> Unit, modifier: Modifier) {
     val p = dados.perfil
     val peso = Corpo.atual(dados.medidas, CampoMedida.PESO)
     val imc = Corpo.imc(peso?.second, p.alturaCm)
@@ -168,6 +169,15 @@ private fun Conteudo(email: String?, dados: PerfilRepositorio.Dados, acoes: Acoe
         item { Linha("Sexo", p.sexo?.rotulo, acoes.aoEditar) }
         item { Linha("Altura", p.alturaCm?.let { "${Formatos.numero(it)} cm" }, acoes.aoEditar) }
         item { Linha("Objetivos", juntar(p.objetivos.map { it.rotulo }), acoes.aoEditar) }
+
+        item { Secao("Treino") }
+        item {
+            Linha(
+                "Meus exercícios",
+                when (exerciciosProprios) { 0 -> "Nenhum criado"; 1 -> "1 exercício criado"; else -> "$exerciciosProprios exercícios criados" },
+                acoes.aoMeusExercicios,
+            )
+        }
 
         item { Secao("Preferências") }
         item { Linha("Descanso padrão", Formatos.cronometro(p.descansoPadraoS.toLong()), acoes.aoEditar) }

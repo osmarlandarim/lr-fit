@@ -53,6 +53,8 @@ sealed interface Rota {
     data class Medidas(val voltar: Rota) : Rota
     /** Novo registro (medidaId nulo) ou edicao. */
     data class RegistrarMedida(val medidaId: String?, val voltar: Rota) : Rota
+    data object MeusExercicios : Rota
+    data class EditarExercicio(val exercicioId: String) : Rota
 }
 
 /** Abas da barra inferior. */
@@ -129,6 +131,12 @@ class TreinoViewModel(private val repositorio: TreinoRepositorio) : ViewModel() 
         val dados = s.dados ?: return@update s
         val catalogo = dados.catalogo.copy(exercicios = dados.catalogo.exercicios + (exercicio.id to exercicio))
         s.copy(dados = dados.copy(catalogo = catalogo))
+    }
+
+    /** Exercicio apagado (nunca usado) sai do catalogo em memoria. */
+    fun removerDoCatalogo(id: String) = _ui.update { s ->
+        val dados = s.dados ?: return@update s
+        s.copy(dados = dados.copy(catalogo = dados.catalogo.copy(exercicios = dados.catalogo.exercicios - id)))
     }
 
     /** Volta ao inicio e recarrega (depois de salvar a ficha ou terminar um treino). */

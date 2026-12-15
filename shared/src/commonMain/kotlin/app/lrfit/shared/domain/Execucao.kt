@@ -53,7 +53,7 @@ object Execucao {
             else -> 2
         }
         return catalogo
-            .filter { it.id != previsto.id && it.musculoPrincipal == previsto.musculoPrincipal }
+            .filter { it.id != previsto.id && !it.arquivado && it.musculoPrincipal == previsto.musculoPrincipal }
             .sortedWith(compareBy<Exercicio>({ grupo(it) }, { it.nome.lowercase() }))
     }
 

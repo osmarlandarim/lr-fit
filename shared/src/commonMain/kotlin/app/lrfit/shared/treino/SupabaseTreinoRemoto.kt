@@ -48,6 +48,43 @@ class SupabaseTreinoRemoto(private val supabase: SupabaseClient) : TreinoRemoto 
             .decodeSingle<ExercicioDto>()
             .dominio()
 
+    override suspend fun atualizarExercicio(exercicio: Exercicio) {
+        supabase.from("exercicio").update(
+            ExercicioAlteradoDto(
+                nome = exercicio.nome,
+                musculoPrincipalId = exercicio.musculoPrincipal,
+                musculosSecundarios = exercicio.musculosSecundarios.filter { it != exercicio.musculoPrincipal }.distinct(),
+                equipamento = exercicio.equipamento.name.lowercase(),
+                incrementoKg = exercicio.incrementoKg,
+            ),
+        ) { filter { eq("id", exercicio.id) } }
+    }
+
+    override suspend fun exercicioEmUso(id: String): Boolean {
+        val emSerie = supabase.from("serie")
+            .select(Columns.list("id")) {
+                filter { or { eq("exercicio_id", id); eq("exercicio_previsto_id", id) } }
+                limit(1)
+            }
+            .decodeList<IdDto>()
+        if (emSerie.isNotEmpty()) return true
+        return supabase.from("treino_exercicio")
+            .select(Columns.list("exercicio_id")) {
+                filter { eq("exercicio_id", id) }
+                limit(1)
+            }
+            .decodeList<ExercicioIdDto>()
+            .isNotEmpty()
+    }
+
+    override suspend fun arquivarExercicio(id: String) {
+        supabase.from("exercicio").update(ArquivadoDto(true)) { filter { eq("id", id) } }
+    }
+
+    override suspend fun apagarExercicio(id: String) {
+        supabase.from("exercicio").delete { filter { eq("id", id) } }
+    }
+
     override suspend fun fichaAtiva(): Ficha? =
         supabase.from("ficha")
             .select(Columns.raw("id,nome,treino(id,nome,tipo_dia_id,dias_semana,ordem,treino_exercicio(*))")) {
@@ -206,6 +243,8 @@ internal data class ExercicioDto(
     val equipamento: String,
     @SerialName("padrao_movimento") val padraoMovimento: String? = null,
     @SerialName("incremento_kg") val incrementoKg: Double = 2.5,
+    @SerialName("usuario_id") val usuarioId: String? = null,
+    val arquivado: Boolean = false,
 ) {
     fun dominio() = Exercicio(
         id = id,
@@ -215,8 +254,25 @@ internal data class ExercicioDto(
         equipamento = Equipamento.entries.firstOrNull { it.name.equals(equipamento, ignoreCase = true) } ?: Equipamento.OUTRO,
         padraoMovimento = padraoMovimento,
         incrementoKg = incrementoKg,
+        proprio = usuarioId != null,
+        arquivado = arquivado,
     )
 }
+
+@Serializable
+internal data class ExercicioAlteradoDto(
+    val nome: String,
+    @SerialName("musculo_principal_id") val musculoPrincipalId: String,
+    @SerialName("musculos_secundarios") val musculosSecundarios: List<String>,
+    val equipamento: String,
+    @SerialName("incremento_kg") val incrementoKg: Double,
+)
+
+@Serializable
+internal data class ArquivadoDto(val arquivado: Boolean)
+
+@Serializable
+internal data class ExercicioIdDto(@SerialName("exercicio_id") val exercicioId: String)
 
 @Serializable
 internal data class NovoExercicioDto(

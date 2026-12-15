@@ -43,23 +43,44 @@ private val NOMES_EQUIPAMENTO = linkedMapOf(
 )
 
 /** RF01 — Cadastro de um exercicio que nao esta no catalogo. Fica so na conta da usuaria. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TelaNovoExercicio(
     ui: NovoExercicioUi,
     catalogo: Catalogo,
     vm: EditorFichaViewModel,
     aoSalvar: () -> Unit,
+) = FormularioExercicio(
+    titulo = "Novo exercício",
+    ui = ui,
+    catalogo = catalogo,
+    aoMudar = vm::editarNovoExercicio,
+    textoSalvar = "Salvar e adicionar ao treino",
+    aoSalvar = aoSalvar,
+    aoVoltar = vm::fecharNovoExercicio,
+)
+
+/** Formulario de exercicio proprio, usado no cadastro e na edicao ([rodape]: acoes extras). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FormularioExercicio(
+    titulo: String,
+    ui: NovoExercicioUi,
+    catalogo: Catalogo,
+    aoMudar: ((NovoExercicioUi) -> NovoExercicioUi) -> Unit,
+    textoSalvar: String,
+    aoSalvar: () -> Unit,
+    aoVoltar: () -> Unit,
+    rodape: @Composable () -> Unit = {},
 ) {
-    BackHandler(onBack = vm::fecharNovoExercicio)
+    BackHandler(onBack = aoVoltar)
     val musculos = catalogo.musculos.values.sortedBy { it.nome }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Novo exercício") },
+                title = { Text(titulo) },
                 navigationIcon = {
-                    IconButton(onClick = vm::fecharNovoExercicio) {
+                    IconButton(onClick = aoVoltar) {
                         Icon(painterResource(R.drawable.ic_voltar), contentDescription = "Voltar")
                     }
                 },
@@ -74,7 +95,7 @@ fun TelaNovoExercicio(
 
             OutlinedTextField(
                 value = ui.nome,
-                onValueChange = { t -> vm.editarNovoExercicio { it.copy(nome = t.take(80)) } },
+                onValueChange = { t -> aoMudar { it.copy(nome = t.take(80)) } },
                 label = { Text("Nome do exercício") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
@@ -87,7 +108,7 @@ fun TelaNovoExercicio(
                     FilterChip(
                         selected = ui.musculoPrincipal == m.id,
                         onClick = {
-                            vm.editarNovoExercicio { it.copy(musculoPrincipal = m.id, secundarios = it.secundarios - m.id) }
+                            aoMudar { it.copy(musculoPrincipal = m.id, secundarios = it.secundarios - m.id) }
                         },
                         label = { Text(m.nome) },
                     )
@@ -105,7 +126,7 @@ fun TelaNovoExercicio(
                     FilterChip(
                         selected = m.id in ui.secundarios,
                         onClick = {
-                            vm.editarNovoExercicio {
+                            aoMudar {
                                 it.copy(secundarios = if (m.id in it.secundarios) it.secundarios - m.id else it.secundarios + m.id)
                             }
                         },
@@ -117,7 +138,7 @@ fun TelaNovoExercicio(
             Text("Equipamento", style = MaterialTheme.typography.titleSmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 NOMES_EQUIPAMENTO.forEach { (eq, nome) ->
-                    FilterChip(selected = ui.equipamento == eq, onClick = { vm.alterarEquipamento(eq) }, label = { Text(nome) })
+                    FilterChip(selected = ui.equipamento == eq, onClick = { aoMudar { it.comEquipamento(eq) } }, label = { Text(nome) })
                 }
             }
 
@@ -125,7 +146,7 @@ fun TelaNovoExercicio(
                 value = ui.incrementoTexto,
                 onValueChange = { t ->
                     if (t.length <= 5 && t.all { it.isDigit() || it == ',' || it == '.' }) {
-                        vm.editarNovoExercicio { it.copy(incrementoTexto = t) }
+                        aoMudar { it.copy(incrementoTexto = t) }
                     }
                 },
                 label = { Text("Incremento de peso (kg)") },
@@ -135,7 +156,8 @@ fun TelaNovoExercicio(
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            BotaoPrincipal(texto = "Salvar e adicionar ao treino", carregando = ui.salvando, aoClicar = aoSalvar)
+            BotaoPrincipal(texto = textoSalvar, carregando = ui.salvando, aoClicar = aoSalvar)
+            rodape()
         }
     }
 }

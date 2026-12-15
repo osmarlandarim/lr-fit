@@ -35,6 +35,10 @@ data class Exercicio(
     val padraoMovimento: String? = null,
     /** Incremento padrao de peso nos botoes +/- (RF04). */
     val incrementoKg: Double = 2.5,
+    /** Criado pela usuaria (os do catalogo do app nao podem ser editados). */
+    val proprio: Boolean = false,
+    /** "Excluido" depois de usado: fora das listas de escolha, mas ainda no historico. */
+    val arquivado: Boolean = false,
 )
 
 /** Uma serie registrada (RF04/RF05). */
