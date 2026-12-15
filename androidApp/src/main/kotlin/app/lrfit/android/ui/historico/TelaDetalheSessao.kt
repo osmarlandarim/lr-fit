@@ -31,6 +31,9 @@ import app.lrfit.android.ui.Formatos
 import app.lrfit.android.ui.mapa.BotaoCompartilharResumo
 import app.lrfit.android.ui.mapa.SecaoMapaMuscular
 import app.lrfit.android.ui.sessao.Numero
+import app.lrfit.android.ui.sessao.NotaCalorias
+import app.lrfit.android.ui.sessao.textoCalorias
+import app.lrfit.shared.domain.Calorias
 import app.lrfit.android.ui.treino.DadosTreino
 import app.lrfit.shared.domain.Execucao
 import app.lrfit.shared.domain.Sessao
@@ -45,9 +48,12 @@ fun TelaDetalheSessao(
     /** RF08 — Abre o ajuste de data, hora e duracao. */
     aoAjustarHorario: () -> Unit,
     aoVoltar: () -> Unit,
+    /** Peso no dia do treino, para estimar as calorias. */
+    pesoKg: Double?,
 ) {
     BackHandler(onBack = aoVoltar)
     val resumo = Execucao.resumo(sessao.series, sessao.inicioMillis, sessao.fimOuUltimaSerie(), dados.catalogo.exercicios)
+    val kcal = Calorias.estimar(resumo.duracaoMillis, pesoKg)
     // Exercicios na ordem em que foram feitos
     val porExercicio = sessao.series.sortedBy { it.feitaEmMillis }.groupBy { it.exercicioId }
     Scaffold(
@@ -88,6 +94,7 @@ fun TelaDetalheSessao(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Numero("Duração", Formatos.duracao(resumo.duracaoMillis), Modifier.weight(1f))
                     Numero("Volume", Formatos.kg(resumo.volumeKg), Modifier.weight(1f))
+                    if (kcal != null) Numero("Calorias", textoCalorias(kcal), Modifier.weight(1f))
                 }
             }
             item {
@@ -97,6 +104,7 @@ fun TelaDetalheSessao(
                     Numero("Recordes", resumo.recordes.toString(), Modifier.weight(1f))
                 }
             }
+            item { NotaCalorias(kcal) }
             item {
                 TextButton(onClick = aoAjustarHorario) { Text("Ajustar data e duração") }
             }

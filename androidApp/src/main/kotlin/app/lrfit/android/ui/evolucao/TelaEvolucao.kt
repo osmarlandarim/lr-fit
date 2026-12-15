@@ -42,6 +42,8 @@ import app.lrfit.android.ui.historico.Datas
 import app.lrfit.android.ui.mapa.SecaoMapaMuscular
 import app.lrfit.shared.domain.MapaMuscular
 import app.lrfit.android.ui.sessao.Numero
+import app.lrfit.android.ui.sessao.caloriasDaSessao
+import app.lrfit.android.ui.sessao.textoCalorias
 import app.lrfit.android.ui.treino.DadosTreino
 import app.lrfit.shared.domain.CampoMedida
 import app.lrfit.shared.domain.Corpo
@@ -159,6 +161,15 @@ private fun VisaoGeral(dados: DadosTreino, medidas: List<Medida>, aoAbrirExercic
                 Numero("Treinos", atual.treinos.toString(), Modifier.weight(1f))
                 Numero("Volume", Formatos.kg(atual.volumeKg), Modifier.weight(1f))
                 Numero("Recordes", atual.recordes.toString(), Modifier.weight(1f))
+            }
+        }
+        val kcalMes = historico.filter { it.inicioMillis >= inicioMes }.mapNotNull { caloriasDaSessao(it, medidas) }
+        if (kcalMes.isNotEmpty()) {
+            item {
+                Text(
+                    textoCalorias(kcalMes.sum()) + " no mês (estimativa pela duração e pelo peso)",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
             }
         }
         item {

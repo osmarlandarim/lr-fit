@@ -27,6 +27,7 @@ import app.lrfit.android.ui.historico.Datas
 import app.lrfit.android.ui.mapa.BotaoCompartilharResumo
 import app.lrfit.android.ui.mapa.SecaoMapaMuscular
 import app.lrfit.shared.treino.Catalogo
+import app.lrfit.shared.domain.Calorias
 
 /**
  * RF06 / RF14 — Resumo ao finalizar: duracao, exercicios, series, volume, recordes e
@@ -41,7 +42,10 @@ fun TelaResumo(
     aoConcluir: () -> Unit,
     /** RF08 — Treino de outro dia registrado agora: ajustar data e duracao. */
     aoAjustarHorario: () -> Unit,
+    /** Peso no dia do treino, para estimar as calorias (nulo = sem peso registrado). */
+    pesoKg: Double?,
 ) {
+    val kcal = Calorias.estimar(resumo.duracaoMillis, pesoKg)
     BackHandler(onBack = aoConcluir)
     Scaffold(
         topBar = {
@@ -67,7 +71,12 @@ fun TelaResumo(
         ) {
             if (resumo.series == 0) {
                 // RF06: treino registrado so com o tempo
-                item { Numero("Duração", Formatos.duracao(resumo.duracaoMillis), Modifier.fillMaxWidth()) }
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Numero("Duração", Formatos.duracao(resumo.duracaoMillis), Modifier.weight(1f))
+                        if (kcal != null) Numero("Calorias", textoCalorias(kcal), Modifier.weight(1f))
+                    }
+                }
                 item {
                     Text(
                         "Treino registrado só com o tempo, sem séries. Ele aparece no histórico e conta na sua frequência.",
@@ -80,6 +89,7 @@ fun TelaResumo(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Numero("Duração", Formatos.duracao(resumo.duracaoMillis), Modifier.weight(1f))
                         Numero("Volume", Formatos.kg(resumo.volumeKg), Modifier.weight(1f))
+                        if (kcal != null) Numero("Calorias", textoCalorias(kcal), Modifier.weight(1f))
                     }
                 }
                 item {
@@ -90,6 +100,7 @@ fun TelaResumo(
                     }
                 }
             }
+            item { NotaCalorias(kcal) }
             if (resumo.musculos.isNotEmpty()) {
                 item { Text("Músculos trabalhados", style = MaterialTheme.typography.titleLarge) }
                 item { SecaoMapaMuscular(resumo.musculos, catalogo) }

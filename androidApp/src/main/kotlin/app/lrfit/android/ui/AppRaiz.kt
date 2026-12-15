@@ -59,6 +59,7 @@ import androidx.compose.ui.platform.LocalContext
 import app.lrfit.android.ui.sugestao.TelaMontarTreino
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.lrfit.android.ui.sessao.TelaResumo
+import app.lrfit.android.ui.sessao.pesoNoDia
 import app.lrfit.android.ui.sessao.TelaSessao
 import app.lrfit.android.ui.treino.Aba
 import app.lrfit.android.ui.treino.Rota
@@ -295,6 +296,7 @@ private fun Tela(rota: Rota, conta: EstadoSessao.Logado, vms: AppVms, escolhas: 
                     sessao = sessao,
                     dados = dados,
                     aoAbrirExercicio = { irPara(Rota.Evolucao(it, rota)) },
+                    pesoKg = pesoNoDia(perfil?.medidas.orEmpty(), sessao.inicioMillis),
                     aoAjustarHorario = {
                         val fim = sessao.fimMillis ?: sessao.series.maxOfOrNull { it.feitaEmMillis } ?: sessao.inicioMillis
                         vms.treino.abrirAjusteHorario(sessao.id, sessao.inicioMillis, fim - sessao.inicioMillis)
@@ -456,6 +458,7 @@ private fun Tela(rota: Rota, conta: EstadoSessao.Logado, vms: AppVms, escolhas: 
                         vms.sessao.encerrar()
                         vms.treino.voltarAoInicio(recarregar = true)
                     },
+                    pesoKg = pesoNoDia(perfil?.medidas.orEmpty(), sessaoUi.inicioMillis),
                     aoAjustarHorario = {
                         sessaoUi.sessaoId?.let { id -> vms.treino.abrirAjusteHorario(id, sessaoUi.inicioMillis, resumo.duracaoMillis) }
                     },
