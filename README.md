@@ -56,6 +56,12 @@ No terminal fora do Android Studio, aponte o `JAVA_HOME` para o JDK do Android S
 export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"   # Git Bash
 ```
 
+### Backend na nuvem (Supabase)
+
+Projeto `lr-fit`, região São Paulo (`sa-east-1`), ref `zvpowhclpvdukgjyekyo`.
+URL da API: `https://zvpowhclpvdukgjyekyo.supabase.co`. As 4 migrações de `supabase/migrations` e o `seed.sql` já foram aplicados.
+Toda mudança de schema entra primeiro como nova migração nesta pasta.
+
 ### Backend local (Supabase)
 
 ```bash
