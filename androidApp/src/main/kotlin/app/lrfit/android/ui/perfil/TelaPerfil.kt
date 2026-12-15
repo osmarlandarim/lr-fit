@@ -167,7 +167,7 @@ private fun Conteudo(email: String?, dados: PerfilRepositorio.Dados, acoes: Acoe
         }
         item { Linha("Sexo", p.sexo?.rotulo, acoes.aoEditar) }
         item { Linha("Altura", p.alturaCm?.let { "${Formatos.numero(it)} cm" }, acoes.aoEditar) }
-        item { Linha("Objetivo", p.objetivo?.rotulo, acoes.aoEditar) }
+        item { Linha("Objetivos", juntar(p.objetivos.map { it.rotulo }), acoes.aoEditar) }
 
         item { Secao("Preferências") }
         item { Linha("Descanso padrão", Formatos.cronometro(p.descansoPadraoS.toLong()), acoes.aoEditar) }
@@ -217,4 +217,11 @@ private fun Linha(rotulo: String, valor: String?, aoTocar: (() -> Unit)?) {
     ) {
         Text(rotulo)
     }
+}
+
+/** "A", "A e B", "A, B e C"; nulo se vazio. */
+private fun juntar(itens: List<String>): String? = when (itens.size) {
+    0 -> null
+    1 -> itens[0]
+    else -> itens.dropLast(1).joinToString(", ") + " e " + itens.last()
 }

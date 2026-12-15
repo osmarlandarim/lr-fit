@@ -128,7 +128,7 @@ class SupabasePerfilRemoto(private val supabase: SupabaseClient) : PerfilRemoto 
     }
 
     private companion object {
-        val COLUNAS_PERFIL = listOf("nome", "nascimento", "sexo", "altura_cm", "objetivo", "descanso_padrao_s", "meta_treinos_semana")
+        val COLUNAS_PERFIL = listOf("nome", "nascimento", "sexo", "altura_cm", "objetivos", "descanso_padrao_s", "meta_treinos_semana")
         val COLUNAS_MEDIDA = listOf(
             "id", "usuario_id", "data", "peso_kg", "gordura_pct", "braco_cm", "peito_cm",
             "cintura_cm", "quadril_cm", "coxa_cm", "panturrilha_cm",
@@ -143,11 +143,11 @@ internal data class PerfilDto(
     val nascimento: String?,
     val sexo: Sexo?,
     @SerialName("altura_cm") val alturaCm: Double?,
-    val objetivo: Objetivo?,
+    val objetivos: List<Objetivo>,
     @SerialName("descanso_padrao_s") val descansoPadraoS: Int,
     @SerialName("meta_treinos_semana") val metaTreinosSemana: Int?,
 ) {
-    fun dominio() = Perfil(nome, nascimento, sexo, alturaCm, objetivo, descansoPadraoS, metaTreinosSemana)
+    fun dominio() = Perfil(nome, nascimento, sexo, alturaCm, objetivos, descansoPadraoS, metaTreinosSemana)
 
     companion object {
         fun de(p: Perfil) = PerfilDto(
@@ -155,7 +155,7 @@ internal data class PerfilDto(
             nascimento = p.nascimento,
             sexo = p.sexo,
             alturaCm = p.alturaCm,
-            objetivo = p.objetivo,
+            objetivos = p.objetivos.distinct(),
             descansoPadraoS = p.descansoPadraoS,
             metaTreinosSemana = p.metaTreinosSemana,
         )

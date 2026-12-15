@@ -55,7 +55,9 @@ fun TelaEditarPerfil(
     var nascimento by rememberSaveable { mutableStateOf(perfil.nascimento) }
     var sexo by rememberSaveable { mutableStateOf(perfil.sexo) }
     var altura by rememberSaveable { mutableStateOf(perfil.alturaCm?.let(Formatos::numero).orEmpty()) }
-    var objetivo by rememberSaveable { mutableStateOf(perfil.objetivo) }
+    // Nomes separados por virgula, na ordem em que foram marcados (salvavel no Bundle)
+    var objetivos by rememberSaveable { mutableStateOf(perfil.objetivos.joinToString(",") { it.name }) }
+    val objetivosLista = objetivos.split(",").filter { it.isNotEmpty() }.map { Objetivo.valueOf(it) }
     var descanso by rememberSaveable { mutableStateOf(perfil.descansoPadraoS.toString()) }
     var meta by rememberSaveable { mutableStateOf(perfil.metaTreinosSemana?.toString().orEmpty()) }
 
@@ -64,7 +66,7 @@ fun TelaEditarPerfil(
         nascimento = nascimento,
         sexo = sexo,
         alturaCm = Formatos.lerNumero(altura),
-        objetivo = objetivo,
+        objetivos = objetivosLista,
         descansoPadraoS = descanso.toIntOrNull() ?: perfil.descansoPadraoS,
         metaTreinosSemana = meta.toIntOrNull(),
     )
@@ -107,8 +109,25 @@ fun TelaEditarPerfil(
             Text("Sexo", style = MaterialTheme.typography.labelLarge)
             Escolha(Sexo.entries, sexo, { it.rotulo }, "Prefiro não informar") { sexo = it }
 
-            Text("Objetivo", style = MaterialTheme.typography.labelLarge)
-            Escolha(Objetivo.entries, objetivo, { it.rotulo }, "Nenhum") { objetivo = it }
+            Text("Objetivos", style = MaterialTheme.typography.labelLarge)
+            Text(
+                "Marque um ou mais. O primeiro marcado é o principal.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Objetivo.entries.forEach { o ->
+                    val marcado = o in objetivosLista
+                    FilterChip(
+                        selected = marcado,
+                        onClick = {
+                            val nova = if (marcado) objetivosLista - o else objetivosLista + o
+                            objetivos = nova.joinToString(",") { it.name }
+                        },
+                        label = { Text(o.rotulo) },
+                    )
+                }
+            }
 
             Text(
                 "Preferências",

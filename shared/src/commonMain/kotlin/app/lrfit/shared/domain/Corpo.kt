@@ -10,7 +10,8 @@ data class Perfil(
     val nascimento: String? = null,
     val sexo: Sexo? = null,
     val alturaCm: Double? = null,
-    val objetivo: Objetivo? = null,
+    /** Um ou mais objetivos, na ordem em que foram marcados; o primeiro e o principal. */
+    val objetivos: List<Objetivo> = emptyList(),
     val descansoPadraoS: Int = 60,
     val metaTreinosSemana: Int? = null,
 )
@@ -151,7 +152,8 @@ object Corpo {
             if (n > hoje || idade > 120) return "Data de nascimento inválida."
             if (idade < 10) return "É preciso ter pelo menos 10 anos."
         }
-        if (p.descansoPadraoS !in 0..900) return "Descanso padrão deve estar entre 0 e 900 segundos."
+        if (p.objetivos.distinct().size != p.objetivos.size) return "Objetivo repetido."
+    if (p.descansoPadraoS !in 0..900) return "Descanso padrão deve estar entre 0 e 900 segundos."
         p.metaTreinosSemana?.let { if (it !in 1..14) return "Meta deve estar entre 1 e 14 treinos por semana." }
         return null
     }

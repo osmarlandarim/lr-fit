@@ -45,6 +45,8 @@ class CorpoTest {
         assertNotNull(Corpo.validar(Perfil(alturaCm = 30.0), hoje))
         assertNotNull(Corpo.validar(Perfil(nascimento = "2027-01-01"), hoje))
         assertNotNull(Corpo.validar(Perfil(metaTreinosSemana = 20), hoje))
+        assertNull(Corpo.validar(Perfil(objetivos = listOf(Objetivo.HIPERTROFIA, Objetivo.EMAGRECIMENTO)), hoje))
+        assertNotNull(Corpo.validar(Perfil(objetivos = listOf(Objetivo.HIPERTROFIA, Objetivo.HIPERTROFIA)), hoje))
         assertNull(Corpo.validar(Medida("x", hoje, pesoKg = 80.0), hoje))
         assertNotNull(Corpo.validar(Medida("x", hoje), hoje))
         assertNotNull(Corpo.validar(Medida("x", hoje, pesoKg = 10.0), hoje))
