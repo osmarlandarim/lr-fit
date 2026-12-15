@@ -41,17 +41,29 @@ fun TelaResumo(treinoNome: String, resumo: Execucao.Resumo, catalogo: Catalogo, 
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Numero("Duração", Formatos.duracao(resumo.duracaoMillis), Modifier.weight(1f))
-                    Numero("Volume", Formatos.kg(resumo.volumeKg), Modifier.weight(1f))
+            if (resumo.series == 0) {
+                // RF06: treino registrado so com o tempo
+                item { Numero("Duração", Formatos.duracao(resumo.duracaoMillis), Modifier.fillMaxWidth()) }
+                item {
+                    Text(
+                        "Treino registrado só com o tempo, sem séries. Ele aparece no histórico e conta na sua frequência.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
-            }
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Numero("Exercícios", resumo.exercicios.toString(), Modifier.weight(1f))
-                    Numero("Séries", resumo.series.toString(), Modifier.weight(1f))
-                    Numero("Recordes", resumo.recordes.toString(), Modifier.weight(1f))
+            } else {
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Numero("Duração", Formatos.duracao(resumo.duracaoMillis), Modifier.weight(1f))
+                        Numero("Volume", Formatos.kg(resumo.volumeKg), Modifier.weight(1f))
+                    }
+                }
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Numero("Exercícios", resumo.exercicios.toString(), Modifier.weight(1f))
+                        Numero("Séries", resumo.series.toString(), Modifier.weight(1f))
+                        Numero("Recordes", resumo.recordes.toString(), Modifier.weight(1f))
+                    }
                 }
             }
             if (resumo.musculos.isNotEmpty()) {

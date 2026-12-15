@@ -10,6 +10,7 @@ import app.lrfit.android.descanso.TreinoAtivo
 import app.lrfit.android.ui.Formatos
 import app.lrfit.android.ui.treino.DadosTreino
 import app.lrfit.android.ui.treino.mensagemErro
+import app.lrfit.shared.domain.BaseTreino
 import app.lrfit.shared.domain.Execucao
 import app.lrfit.shared.domain.ItemTreino
 import app.lrfit.shared.domain.Serie
@@ -59,6 +60,9 @@ data class ExercicioUi(
 data class SessaoUi(
     val sessaoId: String? = null,
     val treinoNome: String = "",
+    val treinoId: String? = null,
+    /** RF06: sessao anterior usada para pre-preencher (nulo = ultima vez de cada exercicio). */
+    val baseSessaoId: String? = null,
     val inicioMillis: Long = 0,
     val exercicios: List<ExercicioUi> = emptyList(),
     /** Indice do exercicio aberto na tela de troca (RF03). */
@@ -116,6 +120,7 @@ class SessaoViewModel(
                 _ui.value = SessaoUi(
                     sessaoId = sessao.id,
                     treinoNome = treino.nome,
+                    treinoId = treino.id,
                     inicioMillis = sessao.inicioMillis,
                     exercicios = treino.itens.map { montar(it, it.exercicioId) },
                 )
@@ -161,6 +166,7 @@ class SessaoViewModel(
         _ui.value = SessaoUi(
             sessaoId = aberta.id,
             treinoNome = treino?.nome ?: "Treino",
+            treinoId = aberta.treinoId,
             inicioMillis = aberta.inicioMillis,
             exercicios = exercicios,
         )
@@ -294,9 +300,49 @@ class SessaoViewModel(
         editarExercicio(ex) { e ->
             if (e.series.any { it.feita }) return@editarExercicio e
             val item = ItemTreino(e.previstoId, e.series.size, e.repsAlvo, e.cargaAlvoKg.takeIf { novoId == e.previstoId }, e.descansoS, e.observacao)
-            montar(item, novoId)
+            val base = _ui.value.baseSessaoId?.let { id -> dados.historico.firstOrNull { it.id == id } }
+            montar(item, novoId).let { if (base != null) aplicarBase(it, base) else it }
         }
         _ui.update { it.copy(trocando = null) }
+    }
+
+    // --- RF06: treino anterior como base ------------------------------------------------
+
+    /** Sessoes que podem servir de base para os exercicios deste treino. */
+    fun opcoesDeBase(): List<BaseTreino.Opcao> {
+        val ui = _ui.value
+        val ids = ui.exercicios.flatMap { listOf(it.executadoId, it.previstoId) }
+        return BaseTreino.opcoes(dados.historico, ui.treinoId, ids)
+    }
+
+    /**
+     * Preenche as series ainda nao feitas com os valores da sessao [sessaoId]. Nulo volta ao
+     * padrao: a ultima vez em que cada exercicio foi feito.
+     */
+    fun usarBase(sessaoId: String?) {
+        val base = sessaoId?.let { id -> dados.historico.firstOrNull { it.id == id } }
+        _ui.update { s ->
+            s.copy(baseSessaoId = base?.id, erro = null, exercicios = s.exercicios.map { aplicarBase(it, base) })
+        }
+    }
+
+    private fun aplicarBase(e: ExercicioUi, base: Sessao?): ExercicioUi {
+        val daBase = base?.let { BaseTreino.doExercicio(it, e.executadoId) }
+        val origem = daBase ?: UltimaCarga.buscar(dados.historico, e.executadoId)
+        val cargaAlvo = e.cargaAlvoKg.takeIf { !e.trocado }
+        // Sem nenhuma serie feita, repete tambem a quantidade de series da base.
+        val quantidade = if (daBase != null && e.series.none { it.feita }) maxOf(e.series.size, daBase.series.size) else e.series.size
+        val item = ItemTreino(e.previstoId, quantidade, e.repsAlvo, cargaAlvo)
+        val series = (1..quantidade).map { n ->
+            val atual = e.series.getOrNull(n - 1) ?: novaSerie(item, e.executadoId, n)
+            if (atual.feita) {
+                atual
+            } else {
+                val (peso, reps) = Execucao.preenchimento(origem, n, e.repsAlvo, cargaAlvo)
+                atual.copy(pesoTexto = Formatos.numero(peso), repsTexto = reps.toString())
+            }
+        }
+        return e.copy(series = series)
     }
 
     fun ultimaCarga(exercicioId: String): UltimaCarga.Resultado? = UltimaCarga.buscar(dados.historico, exercicioId)

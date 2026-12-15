@@ -73,6 +73,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.lrfit.android.R
 import app.lrfit.android.ui.Formatos
+import app.lrfit.android.ui.historico.Datas
+import app.lrfit.android.ui.historico.nomeTreino
+import app.lrfit.shared.domain.BaseTreino
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.RadioButton
 import app.lrfit.android.ui.auth.Mensagem
 import app.lrfit.android.ui.treino.DadosTreino
 import app.lrfit.android.ui.treino.TelaEscolherExercicio
@@ -121,6 +127,8 @@ fun TelaSessao(ui: SessaoUi, dados: DadosTreino, vm: SessaoViewModel, aoSair: ()
 
     var confirmarFim by rememberSaveable { mutableStateOf(false) }
     var confirmarDescarte by rememberSaveable { mutableStateOf(false) }
+    var escolhendoBase by rememberSaveable { mutableStateOf(false) }
+    val opcoesDeBase = androidx.compose.runtime.remember(ui.sessaoId) { vm.opcoesDeBase() }
     BackHandler { aoSair() }
 
     var agora by androidx.compose.runtime.remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -171,6 +179,9 @@ fun TelaSessao(ui: SessaoUi, dados: DadosTreino, vm: SessaoViewModel, aoSair: ()
             if (ui.erro != null) {
                 item { Mensagem(ui.erro, erro = true) }
             }
+            if (opcoesDeBase.isNotEmpty() && ui.exercicios.any { e -> e.series.any { !it.feita } }) {
+                item { LinhaBase(ui, dados, aoTrocar = { escolhendoBase = true }) }
+            }
             itemsIndexed(ui.exercicios) { i, ex ->
                 CartaoExercicio(
                     ex = ex,
@@ -207,12 +218,27 @@ fun TelaSessao(ui: SessaoUi, dados: DadosTreino, vm: SessaoViewModel, aoSair: ()
             title = { Text("Finalizar treino?") },
             text = {
                 Text(
-                    if (feitas < total) "Você fez $feitas de $total séries. As séries não marcadas não serão registradas."
+                    if (feitas == 0) {
+                        "Nenhuma série foi marcada. O treino fica registrado só com o tempo " +
+                            "(${Formatos.duracao(System.currentTimeMillis() - ui.inicioMillis)}) e aparece no histórico."
+                    } else if (feitas < total) "Você fez $feitas de $total séries. As séries não marcadas não serão registradas."
                     else "Todas as $total séries foram feitas.",
                 )
             },
             confirmButton = { TextButton(onClick = { confirmarFim = false; vm.finalizar() }) { Text("Finalizar") } },
             dismissButton = { TextButton(onClick = { confirmarFim = false }) { Text("Continuar treinando") } },
+        )
+    }
+    if (escolhendoBase) {
+        EscolherBase(
+            opcoes = opcoesDeBase,
+            atual = ui.baseSessaoId,
+            dados = dados,
+            aoEscolher = { id ->
+                escolhendoBase = false
+                vm.usarBase(id)
+            },
+            aoFechar = { escolhendoBase = false },
         )
     }
     if (confirmarDescarte) {
@@ -458,6 +484,74 @@ private fun PedirPermissaoNotificacao() {
         if (!concedida && !jaPediu) {
             jaPediu = true
             pedir.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+}
+
+/** RF06 — De onde vem os valores pre-preenchidos, com a opcao de usar outro treino. */
+@Composable
+private fun LinhaBase(ui: SessaoUi, dados: DadosTreino, aoTrocar: () -> Unit) {
+    val base = ui.baseSessaoId?.let { id -> dados.historico.firstOrNull { it.id == id } }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            if (base == null) "Valores da última vez de cada exercício"
+            else "Valores do ${dados.nomeTreino(base.treinoId)} de ${Datas.formatar(base.inicioMillis, "dd/MM")}",
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        TextButton(onClick = aoTrocar) { Text("Usar outro treino") }
+    }
+}
+
+@Composable
+private fun EscolherBase(
+    opcoes: List<BaseTreino.Opcao>,
+    atual: String?,
+    dados: DadosTreino,
+    aoEscolher: (String?) -> Unit,
+    aoFechar: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = aoFechar,
+        title = { Text("Preencher com qual treino?") },
+        text = {
+            LazyColumn {
+                item {
+                    OpcaoBase(
+                        titulo = "Última vez de cada exercício",
+                        detalhe = "Padrão",
+                        escolhida = atual == null,
+                        aoEscolher = { aoEscolher(null) },
+                    )
+                }
+                items(opcoes, key = { it.sessao.id }) { o ->
+                    val s = o.sessao
+                    OpcaoBase(
+                        titulo = "${dados.nomeTreino(s.treinoId)} · ${Datas.formatar(s.inicioMillis, "EEE, dd/MM")}",
+                        detalhe = (if (o.exerciciosEmComum == 1) "1 exercício em comum" else "${o.exerciciosEmComum} exercícios em comum") +
+                            " · ${s.series.size} séries · ${Formatos.kg(s.volumeTotalKg)}",
+                        escolhida = atual == s.id,
+                        aoEscolher = { aoEscolher(s.id) },
+                    )
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = aoFechar) { Text("Cancelar") } },
+    )
+}
+
+@Composable
+private fun OpcaoBase(titulo: String, detalhe: String, escolhida: Boolean, aoEscolher: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = aoEscolher).padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = escolhida, onClick = aoEscolher)
+        Column(Modifier.weight(1f)) {
+            Text(titulo, style = MaterialTheme.typography.bodyLarge)
+            Text(detalhe, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

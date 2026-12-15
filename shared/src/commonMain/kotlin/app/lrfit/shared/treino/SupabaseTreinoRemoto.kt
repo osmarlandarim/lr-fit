@@ -121,18 +121,17 @@ class SupabaseTreinoRemoto(private val supabase: SupabaseClient) : TreinoRemoto 
     }
 
     override suspend fun historico(): List<Sessao> {
-        val series = supabase.from("serie")
-            .select(Columns.raw("$COLUNAS_SERIE,sessao!inner(id,treino_id,inicio,fim)")) {
-                order("feita_em", Order.DESCENDING)
+        // Parte das sessoes (e nao das series) para incluir treinos registrados so com o tempo (RF06).
+        val sessoes = supabase.from("sessao")
+            .select(Columns.raw("id,treino_id,inicio,fim,serie($COLUNAS_SERIE)")) {
+                order("inicio", Order.DESCENDING)
                 limit(LIMITE_HISTORICO)
             }
-            .decodeList<SerieDto>()
+            .decodeList<SessaoDto>()
         // Sessao em andamento (sem fim) nao entra no historico.
-        return series
-            .filter { it.sessao?.fim != null }
-            .groupBy { it.sessaoId }
-            .map { (_, doGrupo) -> doGrupo.first().sessao!!.dominio(doGrupo.map { it.dominio() }) }
-            .sortedByDescending { it.inicioMillis }
+        return sessoes
+            .filter { it.fim != null }
+            .map { it.dominio(it.serie.map { s -> s.dominio() }) }
     }
 
     override suspend fun enviarSessao(id: String, treinoId: String?, inicioMillis: Long, fimMillis: Long?) {
@@ -175,7 +174,7 @@ class SupabaseTreinoRemoto(private val supabase: SupabaseClient) : TreinoRemoto 
     companion object {
         const val DESCANSO_PADRAO_S = 60
 
-        /** Limite padrao de linhas do Postgrest no Supabase. */
+        /** Sessoes mais recentes trazidas no historico (o Postgrest limita a 1000 linhas). */
         const val LIMITE_HISTORICO = 1000L
 
         private const val COLUNAS_SERIE =
@@ -300,6 +299,8 @@ internal data class SessaoDto(
     @SerialName("treino_id") val treinoId: String? = null,
     val inicio: String,
     val fim: String? = null,
+    /** Series embutidas (so na consulta do historico). */
+    val serie: List<SerieDto> = emptyList(),
 ) {
     fun dominio(series: List<Serie>) = Sessao(
         id = id,

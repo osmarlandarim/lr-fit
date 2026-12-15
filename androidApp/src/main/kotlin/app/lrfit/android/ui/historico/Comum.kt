@@ -107,8 +107,8 @@ fun CartaoSessao(sessao: Sessao, dados: DadosTreino, aoAbrir: () -> Unit) {
                 Text(
                     listOfNotNull(
                         Formatos.duracao(sessao.fimOuUltimaSerie() - sessao.inicioMillis),
-                        "${sessao.series.size} séries",
-                        Formatos.kg(sessao.volumeTotalKg),
+                        if (sessao.series.isEmpty()) "só tempo" else "${sessao.series.size} séries",
+                        Formatos.kg(sessao.volumeTotalKg).takeIf { sessao.series.isNotEmpty() },
                         recordes.takeIf { it > 0 }?.let { if (it == 1) "1 recorde" else "$it recordes" },
                     ).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,

@@ -193,7 +193,7 @@ private fun Conteudo(dados: DadosTreino, pendentes: Long, iniciando: Boolean, er
                     val treino = ficha.treinos.firstOrNull { it.id == ultima.treinoId }
                     Text(
                         "Último treino: ${treino?.let { "Treino ${it.nome}" } ?: "treino"} em ${data(ultima.inicioMillis)} · " +
-                            "${ultima.series.size} séries · ${Formatos.kg(ultima.volumeTotalKg)}",
+                            (if (ultima.series.isEmpty()) "só tempo, ${Formatos.duracao((ultima.fimMillis ?: ultima.inicioMillis) - ultima.inicioMillis)}" else "${ultima.series.size} séries · ${Formatos.kg(ultima.volumeTotalKg)}"),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
