@@ -19,6 +19,9 @@ android {
         targetSdk = libs.versions.targetSdk.get().toInt()
         versionCode = 1
         versionName = "0.1.0"
+
+        buildConfigField("String", "SUPABASE_URL", "\"${providers.gradleProperty("lrfit.supabaseUrl").get()}\"")
+        buildConfigField("String", "SUPABASE_KEY", "\"${providers.gradleProperty("lrfit.supabaseKey").get()}\"")
     }
 
     buildTypes {
@@ -33,6 +36,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

@@ -17,6 +17,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -33,9 +34,25 @@ import app.lrfit.shared.domain.UltimaCarga
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TelaInicio() {
+fun TelaInicio(email: String?, aoSair: () -> Unit) {
     Scaffold(
-        topBar = { TopAppBar(title = { Text("LR-FIT") }) },
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text("LR-FIT")
+                        if (email != null) {
+                            Text(
+                                email,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                },
+                actions = { TextButton(onClick = aoSair) { Text("Sair") } },
+            )
+        },
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
@@ -109,5 +126,5 @@ private fun formatarSeries(s: Double): String =
 @Preview(showBackground = true)
 @Composable
 private fun TelaInicioPreview() {
-    LrFitTheme { TelaInicio() }
+    LrFitTheme { TelaInicio(email = "ana@exemplo.com", aoSair = {}) }
 }

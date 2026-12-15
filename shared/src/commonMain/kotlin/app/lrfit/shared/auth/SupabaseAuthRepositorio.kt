@@ -1,0 +1,121 @@
+package app.lrfit.shared.auth
+
+import app.lrfit.shared.domain.ValidacaoConta
+import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.exception.AuthErrorCode
+import io.github.jan.supabase.auth.exception.AuthRestException
+import io.github.jan.supabase.auth.exception.AuthWeakPasswordException
+import io.github.jan.supabase.auth.providers.builtin.Email
+import io.github.jan.supabase.auth.status.SessionStatus
+import io.github.jan.supabase.exceptions.HttpRequestException
+import io.ktor.client.plugins.HttpRequestTimeoutException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+/**
+ * Implementacao de [AuthRepositorio] com o Supabase Auth (e-mail e senha).
+ *
+ * @param redirecionamento URL que os links de e-mail abrem no app
+ *   (ex.: "lrfit://auth"). Precisa estar na lista "Redirect URLs" do Supabase.
+ */
+class SupabaseAuthRepositorio(
+    private val supabase: SupabaseClient,
+    escopo: CoroutineScope,
+    private val redirecionamento: String,
+) : AuthRepositorio {
+
+    override val estado: StateFlow<EstadoSessao> = supabase.auth.sessionStatus
+        .map { status ->
+            when (status) {
+                is SessionStatus.Initializing -> EstadoSessao.Carregando
+                is SessionStatus.NotAuthenticated -> EstadoSessao.Deslogado
+                is SessionStatus.Authenticated -> {
+                    val usuario = status.session.user
+                    EstadoSessao.Logado(usuario?.id.orEmpty(), usuario?.email)
+                }
+                // Sem rede para renovar o token: mantem o usuario logado (o app funciona offline).
+                is SessionStatus.RefreshFailure -> {
+                    val usuario = supabase.auth.currentUserOrNull()
+                    if (usuario != null) EstadoSessao.Logado(usuario.id, usuario.email) else EstadoSessao.Deslogado
+                }
+            }
+        }
+        .stateIn(escopo, SharingStarted.Eagerly, EstadoSessao.Carregando)
+
+    override suspend fun entrar(email: String, senha: String): ResultadoAuth = executar {
+        supabase.auth.signInWith(Email) {
+            this.email = ValidacaoConta.normalizarEmail(email)
+            password = senha
+        }
+        ResultadoAuth.Sucesso
+    }
+
+    override suspend fun cadastrar(nome: String, email: String, senha: String): ResultadoAuth = executar {
+        supabase.auth.signUpWith(Email, redirectUrl = "$redirecionamento/confirmar") {
+            this.email = ValidacaoConta.normalizarEmail(email)
+            password = senha
+            // Lido pelo trigger do banco que cria o perfil (public.usuario.nome).
+            data = buildJsonObject { put("full_name", nome.trim()) }
+        }
+        // Com "Confirm email" ativo no Supabase, nao ha sessao ate o usuario clicar no link.
+        if (supabase.auth.currentSessionOrNull() != null) ResultadoAuth.Sucesso else ResultadoAuth.ConfirmarEmail
+    }
+
+    override suspend fun enviarRecuperacaoSenha(email: String): ResultadoAuth = executar {
+        supabase.auth.resetPasswordForEmail(
+            email = ValidacaoConta.normalizarEmail(email),
+            redirectUrl = "$redirecionamento/recuperar",
+        )
+        ResultadoAuth.Sucesso
+    }
+
+    override suspend fun definirNovaSenha(senha: String): ResultadoAuth = executar {
+        supabase.auth.updateUser { password = senha }
+        ResultadoAuth.Sucesso
+    }
+
+    override suspend fun sair() {
+        try {
+            supabase.auth.signOut()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Sem rede: a sessao local ja foi apagada pelo signOut; nada a fazer.
+        }
+    }
+
+    private suspend fun executar(bloco: suspend () -> ResultadoAuth): ResultadoAuth =
+        try {
+            bloco()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            ResultadoAuth.Falha(traduzirErro(e))
+        }
+
+    companion object {
+        /** Converte as excecoes do Supabase/Ktor em erros com mensagem para o usuario. */
+        fun traduzirErro(e: Throwable): ErroAuth = when (e) {
+            is AuthWeakPasswordException -> ErroAuth.SENHA_FRACA
+            is AuthRestException -> when (e.errorCode) {
+                AuthErrorCode.InvalidCredentials -> ErroAuth.CREDENCIAIS_INVALIDAS
+                AuthErrorCode.EmailNotConfirmed -> ErroAuth.EMAIL_NAO_CONFIRMADO
+                AuthErrorCode.UserAlreadyExists, AuthErrorCode.EmailExists -> ErroAuth.EMAIL_JA_CADASTRADO
+                AuthErrorCode.WeakPassword -> ErroAuth.SENHA_FRACA
+                AuthErrorCode.SamePassword -> ErroAuth.SENHA_IGUAL
+                AuthErrorCode.EmailAddressInvalid -> ErroAuth.EMAIL_INVALIDO
+                AuthErrorCode.OverEmailSendRateLimit, AuthErrorCode.OverRequestRateLimit -> ErroAuth.MUITAS_TENTATIVAS
+                else -> ErroAuth.DESCONHECIDO
+            }
+            is HttpRequestException, is HttpRequestTimeoutException -> ErroAuth.SEM_CONEXAO
+            else -> ErroAuth.DESCONHECIDO
+        }
+    }
+}
