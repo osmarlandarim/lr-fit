@@ -7,7 +7,14 @@ sealed interface EstadoSessao {
     /** Lendo a sessao salva no aparelho. */
     data object Carregando : EstadoSessao
     data object Deslogado : EstadoSessao
-    data class Logado(val usuarioId: String, val email: String?) : EstadoSessao
+    data class Logado(
+        val usuarioId: String,
+        val email: String?,
+        /** Foto da conta Google, quando a pessoa entrou com o Google. */
+        val fotoUrl: String? = null,
+        /** Formas de entrar ligadas a conta: "email", "google". */
+        val provedores: List<String> = emptyList(),
+    ) : EstadoSessao
 }
 
 /** Resultado de uma operacao de conta. */

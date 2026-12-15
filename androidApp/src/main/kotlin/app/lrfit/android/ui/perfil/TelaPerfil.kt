@@ -1,5 +1,6 @@
 package app.lrfit.android.ui.perfil
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -35,6 +36,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import app.lrfit.android.R
@@ -44,6 +47,7 @@ import app.lrfit.android.ui.historico.Datas
 import app.lrfit.android.ui.sessao.Numero
 import app.lrfit.shared.domain.CampoMedida
 import app.lrfit.shared.domain.Corpo
+import app.lrfit.shared.auth.EstadoSessao
 import app.lrfit.shared.perfil.PerfilRepositorio
 import java.time.LocalDate
 
@@ -59,7 +63,7 @@ class AcoesPerfil(
 /** RF09 — Aba Perfil: dados pessoais, corpo, preferencias e conta. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TelaPerfil(email: String?, ui: PerfilUi, exerciciosProprios: Int, acoes: AcoesPerfil) {
+fun TelaPerfil(conta: EstadoSessao.Logado, ui: PerfilUi, exerciciosProprios: Int, acoes: AcoesPerfil) {
     var confirmarSaida by rememberSaveable { mutableStateOf(false) }
     Scaffold(topBar = { TopAppBar(title = { Text("Perfil") }) }) { padding ->
         val dados = ui.dados
@@ -72,7 +76,7 @@ fun TelaPerfil(email: String?, ui: PerfilUi, exerciciosProprios: Int, acoes: Aco
                 Button(onClick = acoes.aoRecarregar) { Text("Tentar de novo") }
                 TextButton(onClick = { confirmarSaida = true }) { Text("Sair da conta") }
             }
-            else -> Conteudo(email, dados, exerciciosProprios, acoes, aoSair = { confirmarSaida = true }, Modifier.padding(padding))
+            else -> Conteudo(conta, dados, exerciciosProprios, acoes, aoSair = { confirmarSaida = true }, Modifier.padding(padding))
         }
     }
     if (confirmarSaida) {
@@ -87,11 +91,12 @@ fun TelaPerfil(email: String?, ui: PerfilUi, exerciciosProprios: Int, acoes: Aco
 }
 
 @Composable
-private fun Conteudo(email: String?, dados: PerfilRepositorio.Dados, exerciciosProprios: Int, acoes: AcoesPerfil, aoSair: () -> Unit, modifier: Modifier) {
+private fun Conteudo(conta: EstadoSessao.Logado, dados: PerfilRepositorio.Dados, exerciciosProprios: Int, acoes: AcoesPerfil, aoSair: () -> Unit, modifier: Modifier) {
     val p = dados.perfil
     val peso = Corpo.atual(dados.medidas, CampoMedida.PESO)
     val imc = Corpo.imc(peso?.second, p.alturaCm)
     val hoje = LocalDate.now().toString()
+    val email = conta.email
 
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 16.dp)) {
         if (dados.offline) {
@@ -113,11 +118,16 @@ private fun Conteudo(email: String?, dados: PerfilRepositorio.Dados, exerciciosP
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 val inicial = (p.nome?.trim()?.firstOrNull() ?: email?.firstOrNull() ?: '?').uppercaseChar()
+                val foto = fotoDaConta(conta.fotoUrl)
                 Box(
-                    Modifier.size(64.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                    Modifier.size(64.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(inicial.toString(), style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    if (foto != null) {
+                        Image(foto, contentDescription = "Foto do perfil", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    } else {
+                        Text(inicial.toString(), style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    }
                 }
                 Column(Modifier.weight(1f)) {
                     Text(p.nome?.takeIf { it.isNotBlank() } ?: "Adicione seu nome", style = MaterialTheme.typography.titleLarge)
@@ -192,6 +202,7 @@ private fun Conteudo(email: String?, dados: PerfilRepositorio.Dados, exerciciosP
 
         item { Secao("Conta") }
         item { Linha("E-mail", email, null) }
+        item { Linha("Formas de entrar", formasDeEntrar(conta.provedores), null) }
         item {
             TextButton(onClick = aoSair, modifier = Modifier.padding(horizontal = 8.dp)) {
                 Text("Sair da conta", color = MaterialTheme.colorScheme.error)
@@ -199,6 +210,16 @@ private fun Conteudo(email: String?, dados: PerfilRepositorio.Dados, exerciciosP
         }
     }
 }
+
+/** Nomes das formas de entrar ligadas a conta (Supabase: "email", "google"). */
+private fun formasDeEntrar(provedores: List<String>): String? =
+    provedores.map {
+        when (it) {
+            "email" -> "E-mail e senha"
+            "google" -> "Google"
+            else -> it.replaceFirstChar(Char::uppercase)
+        }
+    }.takeIf { it.isNotEmpty() }?.joinToString(" · ")
 
 @Composable
 private fun Secao(titulo: String) {

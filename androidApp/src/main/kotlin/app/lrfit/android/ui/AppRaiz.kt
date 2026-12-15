@@ -83,7 +83,7 @@ fun AppRaiz(
                 perfilViewModel.usuarioLogado(logado.usuarioId)
             }
             val sugestaoViewModel: SugestaoViewModel = viewModel()
-            AppLogado(logado.email, AppVms(authViewModel, treinoViewModel, editorViewModel, sessaoViewModel, perfilViewModel, meusExerciciosViewModel, sugestaoViewModel))
+            AppLogado(logado, AppVms(authViewModel, treinoViewModel, editorViewModel, sessaoViewModel, perfilViewModel, meusExerciciosViewModel, sugestaoViewModel))
         }
         else -> TelasAuth(ui, authViewModel.acoes())
     }
@@ -122,7 +122,7 @@ private fun Aba.rota(): Rota = when (this) {
 }
 
 @Composable
-private fun AppLogado(email: String?, vms: AppVms) {
+private fun AppLogado(conta: EstadoSessao.Logado, vms: AppVms) {
     val treinoUi by vms.treino.ui.collectAsStateWithLifecycle()
     val escolhas = Escolhas(
         mesHistorico = rememberSaveable { mutableStateOf(YearMonth.now().toString()) },
@@ -133,7 +133,7 @@ private fun AppLogado(email: String?, vms: AppVms) {
     val rota = treinoUi.rota
     val aba = rota.aba
     if (aba == null) {
-        Tela(rota, email, vms, escolhas)
+        Tela(rota, conta, vms, escolhas)
         return
     }
     // Abas principais com a barra de navegacao inferior (padrao Material 3)
@@ -155,13 +155,13 @@ private fun AppLogado(email: String?, vms: AppVms) {
         },
     ) { padding ->
         Box(Modifier.padding(padding).consumeWindowInsets(padding)) {
-            Tela(rota, email, vms, escolhas)
+            Tela(rota, conta, vms, escolhas)
         }
     }
 }
 
 @Composable
-private fun Tela(rota: Rota, email: String?, vms: AppVms, escolhas: Escolhas) {
+private fun Tela(rota: Rota, conta: EstadoSessao.Logado, vms: AppVms, escolhas: Escolhas) {
     val treinoUi by vms.treino.ui.collectAsStateWithLifecycle()
     val editorUi by vms.editor.ui.collectAsStateWithLifecycle()
     val sessaoUi by vms.sessao.ui.collectAsStateWithLifecycle()
@@ -257,7 +257,7 @@ private fun Tela(rota: Rota, email: String?, vms: AppVms, escolhas: Escolhas) {
             mostrarVoltar = rota.aba == null,
         )
         Rota.Perfil -> TelaPerfil(
-            email = email,
+            conta = conta,
             ui = perfilUi,
             exerciciosProprios = dados?.catalogo?.proprios()?.size ?: 0,
             acoes = AcoesPerfil(

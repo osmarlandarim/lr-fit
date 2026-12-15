@@ -18,7 +18,11 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import io.github.jan.supabase.auth.user.UserInfo
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 
 /**
@@ -39,13 +43,12 @@ class SupabaseAuthRepositorio(
                 is SessionStatus.Initializing -> EstadoSessao.Carregando
                 is SessionStatus.NotAuthenticated -> EstadoSessao.Deslogado
                 is SessionStatus.Authenticated -> {
-                    val usuario = status.session.user
-                    EstadoSessao.Logado(usuario?.id.orEmpty(), usuario?.email)
+                    status.session.user?.logado() ?: EstadoSessao.Logado("", null)
                 }
                 // Sem rede para renovar o token: mantem o usuario logado (o app funciona offline).
                 is SessionStatus.RefreshFailure -> {
                     val usuario = supabase.auth.currentUserOrNull()
-                    if (usuario != null) EstadoSessao.Logado(usuario.id, usuario.email) else EstadoSessao.Deslogado
+                    usuario?.logado() ?: EstadoSessao.Deslogado
                 }
             }
         }
@@ -112,6 +115,15 @@ class SupabaseAuthRepositorio(
         }
 
     companion object {
+        /** Dados da sessao: a foto vem dos metadados do Google; os provedores, do app_metadata. */
+        internal fun UserInfo.logado(): EstadoSessao.Logado {
+            fun texto(chave: String) = (userMetadata?.get(chave) as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+            val provedores = (appMetadata?.get("providers") as? JsonArray)
+                ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+                ?: identities?.map { it.provider }.orEmpty()
+            return EstadoSessao.Logado(id, email, texto("avatar_url") ?: texto("picture"), provedores.distinct())
+        }
+
         /** Converte as excecoes do Supabase/Ktor em erros com mensagem para o usuario. */
         fun traduzirErro(e: Throwable): ErroAuth = when (e) {
             is AuthWeakPasswordException -> ErroAuth.SENHA_FRACA
