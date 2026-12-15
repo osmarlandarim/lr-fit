@@ -1,0 +1,35 @@
+# Gradle / Android
+.gradle/
+build/
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.jks
+*.keystore
+
+# Kotlin
+.kotlin/
+
+# IDE
+.idea/
+*.iml
+.DS_Store
+
+# iOS (v2)
+iosApp/Pods/
+iosApp/*.xcworkspace/xcuserdata/
+iosApp/build/
+
+# Supabase
+supabase/.branches/
+supabase/.temp/
+supabase/.env
+.env
+*.env.local
+
+# Segredos do Google / Firebase (nunca versionar)
+google-services.json
+client_secret*.json
