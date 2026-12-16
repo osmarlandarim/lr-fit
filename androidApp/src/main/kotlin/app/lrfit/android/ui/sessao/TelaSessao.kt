@@ -60,6 +60,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -99,12 +100,15 @@ fun TelaSessao(ui: SessaoUi, dados: DadosTreino, vm: SessaoViewModel, aoSair: ()
             listOf(it).filter { exercicio.trocado } +
                 Execucao.alternativas(it, dados.catalogo.exercicios.values, dados.historico).filter { e -> e.id != exercicio.executadoId }
         }.orEmpty()
+        // Primeiro os do mesmo musculo; depois todo o catalogo (ha musculo com um exercicio so).
+        val outros = dados.catalogo.exercicios.values
+            .filter { e -> !e.arquivado && e.id != exercicio.executadoId && alternativas.none { it.id == e.id } }
+            .sortedBy { it.nome.lowercase() }
         TelaEscolherExercicio(
             titulo = "Trocar exercício",
             subtitulo = "No lugar de " + exercicio.nomePrevisto(dados.catalogo),
-            exercicios = alternativas,
+            exercicios = alternativas + outros,
             catalogo = dados.catalogo,
-            filtrarPorMusculo = false,
             aoEscolher = { vm.trocar(trocando, it.id) },
             aoVoltar = { vm.abrirTroca(null) },
             detalhe = { e ->
@@ -117,8 +121,22 @@ fun TelaSessao(ui: SessaoUi, dados: DadosTreino, vm: SessaoViewModel, aoSair: ()
         return
     }
 
+    if (ui.incluindo) {
+        val presentes = ui.exercicios.map { it.executadoId }.toSet()
+        TelaEscolherExercicio(
+            titulo = "Incluir exercício",
+            subtitulo = ui.treinoNome,
+            exercicios = dados.catalogo.exercicios.values.filter { !it.arquivado && it.id !in presentes }.sortedBy { it.nome.lowercase() },
+            catalogo = dados.catalogo,
+            aoEscolher = { vm.incluirExercicio(it.id) },
+            aoVoltar = { vm.abrirInclusao(false) },
+            detalhe = { e -> vm.ultimaCarga(e.id)?.series?.firstOrNull()?.let { "Última: " + Formatos.cargaReps(it.pesoKg, it.reps) } },
+        )
+        return
+    }
+
     val treinoAtivo by vm.treinoAtivo.collectAsStateWithLifecycle()
-    PedirPermissaoNotificacao()
+    val localizacao = pedirPermissoesDoTreino()
 
     // RF06: tela ligada durante o treino.
     val view = LocalView.current
@@ -128,6 +146,14 @@ fun TelaSessao(ui: SessaoUi, dados: DadosTreino, vm: SessaoViewModel, aoSair: ()
     }
 
     var confirmarFim by rememberSaveable { mutableStateOf(false) }
+    var saiuDaAcademia by rememberSaveable { mutableStateOf(false) }
+    ui.sessaoId?.let { id -> VigiarSaidaDaAcademia(id, localizacao, aoSair = { saiuDaAcademia = true }) }
+    if (saiuDaAcademia && !ui.finalizando) {
+        DialogoSaiuDaAcademia(
+            aoFinalizar = { saiuDaAcademia = false; confirmarFim = true },
+            aoContinuar = { saiuDaAcademia = false },
+        )
+    }
     var confirmarDescarte by rememberSaveable { mutableStateOf(false) }
     var escolhendoBase by rememberSaveable { mutableStateOf(false) }
     var info by rememberSaveable { mutableStateOf<String?>(null) }
@@ -207,6 +233,11 @@ fun TelaSessao(ui: SessaoUi, dados: DadosTreino, vm: SessaoViewModel, aoSair: ()
                     aoAdicionarSerie = { vm.adicionarSerie(i) },
                     aoRemoverSerie = { vm.removerUltimaSerie(i) },
                 )
+            }
+            item {
+                OutlinedButton(onClick = { vm.abrirInclusao(true) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("+ Incluir exercício")
+                }
             }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -485,19 +516,29 @@ private fun BarraDescanso(descanso: Descanso, agora: Long, aoAjustar: (Int) -> U
  * se negar, o treino funciona igual, so sem o aviso com a tela bloqueada.
  */
 @Composable
-private fun PedirPermissaoNotificacao() {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+/**
+ * Pede de uma vez as permissoes do treino: notificacao (cronometro e descanso, Android 13+) e
+ * localizacao (RF11/RF12: perguntar se encerra ao sair da academia). Devolve se ha localizacao.
+ */
+private fun pedirPermissoesDoTreino(): Boolean {
     val contexto = LocalContext.current
+    var localizacao by remember { mutableStateOf(localizacaoPermitida(contexto)) }
     var jaPediu by rememberSaveable { mutableStateOf(false) }
-    val pedir = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    val pedir = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        localizacao = localizacaoPermitida(contexto)
+    }
     LaunchedEffect(Unit) {
-        val concedida = ContextCompat.checkSelfPermission(contexto, Manifest.permission.POST_NOTIFICATIONS) ==
-            PackageManager.PERMISSION_GRANTED
-        if (!concedida && !jaPediu) {
+        val faltando = buildList {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) add(Manifest.permission.POST_NOTIFICATIONS)
+            add(Manifest.permission.ACCESS_FINE_LOCATION)
+            add(Manifest.permission.ACCESS_COARSE_LOCATION)
+        }.filter { ContextCompat.checkSelfPermission(contexto, it) != PackageManager.PERMISSION_GRANTED }
+        if (faltando.isNotEmpty() && !jaPediu) {
             jaPediu = true
-            pedir.launch(Manifest.permission.POST_NOTIFICATIONS)
+            pedir.launch(faltando.toTypedArray())
         }
     }
+    return localizacao
 }
 
 /** RF06 — De onde vem os valores pre-preenchidos, com a opcao de usar outro treino. */

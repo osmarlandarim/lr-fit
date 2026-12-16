@@ -17,6 +17,7 @@ import app.lrfit.shared.domain.ItemTreino
 import app.lrfit.shared.treino.Catalogo
 import app.lrfit.shared.domain.Serie
 import app.lrfit.shared.domain.Sessao
+import app.lrfit.shared.domain.Sugestao
 import app.lrfit.shared.domain.Treino
 import app.lrfit.shared.domain.UltimaCarga
 import app.lrfit.shared.treino.TreinoRepositorio
@@ -77,6 +78,8 @@ data class SessaoUi(
     val exercicios: List<ExercicioUi> = emptyList(),
     /** Indice do exercicio aberto na tela de troca (RF03). */
     val trocando: Int? = null,
+    /** Escolhendo um exercicio para incluir no treino em andamento. */
+    val incluindo: Boolean = false,
     val iniciando: Boolean = false,
     val finalizando: Boolean = false,
     val erro: String? = null,
@@ -162,9 +165,12 @@ class SessaoViewModel(
     fun retomar(aberta: Sessao, dados: DadosTreino) {
         this.dados = dados
         val treino = dados.ficha?.treinos?.firstOrNull { it.id == aberta.treinoId }
-        val itens = treino?.itens
-            ?: aberta.plano
-            ?: aberta.series.map { it.exercicioPrevistoId ?: it.exercicioId }.distinct().map { ItemTreino(it) }
+        val planejados = treino?.itens ?: aberta.plano.orEmpty()
+        // Exercicios incluidos durante o treino (fora da ficha ou do plano) tambem voltam.
+        val incluidos = aberta.series.map { it.exercicioPrevistoId ?: it.exercicioId }.distinct()
+            .filter { id -> planejados.none { it.exercicioId == id } }
+            .map { ItemTreino(it) }
+        val itens = planejados + incluidos
 
         val exercicios = itens.map { item ->
             val feitas = aberta.series
@@ -329,6 +335,16 @@ class SessaoViewModel(
             montar(item, novoId).let { if (base != null) aplicarBase(it, base) else it }
         }
         _ui.update { it.copy(trocando = null) }
+    }
+
+    // --- Incluir exercicio no treino em andamento ------------------------------------------
+
+    fun abrirInclusao(abrir: Boolean) = _ui.update { it.copy(incluindo = abrir) }
+
+    /** Entra no fim da lista, com as series e repeticoes da ultima vez em que foi feito. */
+    fun incluirExercicio(exercicioId: String) {
+        val item = Sugestao.itemPeloHistorico(exercicioId, dados.historico)
+        _ui.update { it.copy(exercicios = it.exercicios + montar(item, exercicioId), incluindo = false, erro = null) }
     }
 
     // --- RF06: treino anterior como base ------------------------------------------------

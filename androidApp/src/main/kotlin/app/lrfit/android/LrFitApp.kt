@@ -75,6 +75,7 @@ class LrFitApp : Application() {
         listOf(File(filesDir, "fotos_exercicio"), File(filesDir, "conta"), File(cacheDir, "fotos"), File(cacheDir, "compartilhar"), File(cacheDir, "pdf_recebido"))
             .forEach { it.deleteRecursively() }
         cronometro.encerrarTreino()
+        deleteSharedPreferences(app.lrfit.android.ui.sessao.EstadoSaida.ARQUIVO)
     }
 
     override fun onCreate() {
