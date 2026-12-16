@@ -54,6 +54,8 @@ class Sincronizador(
                 // Desmarcada enquanto era enviada: apaga de novo no Supabase.
                 remoto.apagarSerie(r.id)
                 local { q.apagarSerie(r.id) }
+            } else if (agora.dominio() != r.dominio()) {
+                // Corrigida enquanto era enviada: continua pendente e vai de novo na proxima.
             } else {
                 local { q.marcarSerieEnviada(r.id) }
             }

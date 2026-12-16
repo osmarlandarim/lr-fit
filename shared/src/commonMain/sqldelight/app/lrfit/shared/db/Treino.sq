@@ -75,6 +75,10 @@ ajustarHorarioSessao {
   UPDATE sessao_local SET inicio = :inicio, fim = :fim, versao = versao + 1 WHERE id = :id;
 }
 
+-- Treinos excluidos que ainda nao sumiram do Supabase (nao podem voltar pela copia salva).
+sessoesDescartadas:
+SELECT id FROM sessao_local WHERE usuario_id = ? AND descartada = 1;
+
 descartarSessao:
 UPDATE sessao_local SET descartada = 1, versao = versao + 1 WHERE id = ?;
 
@@ -106,6 +110,10 @@ SELECT * FROM serie_local WHERE id = ?;
 
 exercicioUsadoLocal:
 SELECT count(*) FROM serie_local WHERE (exercicio_id = :id OR exercicio_previsto_id = :id) AND removida = 0;
+
+-- RF08: serie corrigida depois do treino; volta a ser enviada.
+atualizarSerie:
+UPDATE serie_local SET numero = ?, peso_kg = ?, reps = ?, recorde = ?, enviada = 0 WHERE id = ?;
 
 marcarSerieRemovida:
 UPDATE serie_local SET removida = 1 WHERE id = ?;

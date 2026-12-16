@@ -43,6 +43,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import app.lrfit.android.ui.ficha.TelaEditarFicha
 import app.lrfit.android.ui.historico.DialogoAjustarHorario
+import app.lrfit.android.ui.historico.DialogoExcluirSessao
+import app.lrfit.android.ui.historico.TelaCorrigirSeries
 import app.lrfit.android.ui.historico.TelaDetalheSessao
 import app.lrfit.android.ui.historico.TelaHistorico
 import app.lrfit.android.ui.inicio.AcoesInicio
@@ -228,6 +230,16 @@ private fun Tela(rota: Rota, conta: EstadoSessao.Logado, vms: AppVms, escolhas: 
         )
     }
 
+    treinoUi.exclusaoSessao?.let { e ->
+        DialogoExcluirSessao(
+            series = e.series,
+            excluindo = e.excluindo,
+            erro = e.erro,
+            aoConfirmar = vms.treino::confirmarExclusaoSessao,
+            aoCancelar = vms.treino::cancelarExclusaoSessao,
+        )
+    }
+
     when (rota) {
         Rota.Inicio -> TelaInicio(
             subtitulo = perfil?.perfil?.nome?.trim()?.takeIf { it.isNotEmpty() }?.let { "Olá, ${it.substringBefore(' ')}" },
@@ -313,6 +325,25 @@ private fun Tela(rota: Rota, conta: EstadoSessao.Logado, vms: AppVms, escolhas: 
                         val fim = sessao.fimMillis ?: sessao.series.maxOfOrNull { it.feitaEmMillis } ?: sessao.inicioMillis
                         vms.treino.abrirAjusteHorario(sessao.id, sessao.inicioMillis, fim - sessao.inicioMillis)
                     },
+                    aoCorrigirSeries = { vms.treino.abrirCorrecaoSeries(sessao.id, rota) },
+                    aoExcluir = { vms.treino.pedirExclusaoSessao(sessao.id, sessao.series.size, rota.voltar) },
+                    aoVoltar = { irPara(rota.voltar) },
+                )
+            }
+        }
+        is Rota.CorrigirSeries -> {
+            val sessao = dados?.historico?.firstOrNull { it.id == rota.sessaoId }
+            if (dados == null || sessao == null) {
+                // Vindo do resumo, o treino aparece no historico quando a recarga terminar.
+                LaunchedEffect(rota, treinoUi.carregando) { if (dados != null && !treinoUi.carregando) irPara(rota.voltar) }
+                Carregando()
+            } else {
+                TelaCorrigirSeries(
+                    sessao = sessao,
+                    dados = dados,
+                    salvando = treinoUi.salvandoSeries,
+                    erro = treinoUi.erroSeries,
+                    aoSalvar = { vms.treino.salvarCorrecaoSeries(sessao, it, rota.voltar) },
                     aoVoltar = { irPara(rota.voltar) },
                 )
             }
@@ -473,6 +504,14 @@ private fun Tela(rota: Rota, conta: EstadoSessao.Logado, vms: AppVms, escolhas: 
                     pesoKg = pesoNoDia(perfil?.medidas.orEmpty(), sessaoUi.inicioMillis),
                     aoAjustarHorario = {
                         sessaoUi.sessaoId?.let { id -> vms.treino.abrirAjusteHorario(id, sessaoUi.inicioMillis, resumo.duracaoMillis) }
+                    },
+                    aoCorrigirSeries = {
+                        sessaoUi.sessaoId?.let { id ->
+                            // Fecha o resumo; ao salvar (ou sair), volta para o detalhe do treino no historico.
+                            vms.sessao.encerrar()
+                            vms.treino.voltarAoInicio(recarregar = true)
+                            vms.treino.abrirCorrecaoSeries(id, Rota.DetalheSessao(id, Rota.Historico))
+                        }
                     },
                 )
                 else -> TelaSessao(

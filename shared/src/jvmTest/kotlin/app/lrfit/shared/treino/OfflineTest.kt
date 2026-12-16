@@ -140,6 +140,81 @@ class OfflineTest {
     }
 
     @Test
+    fun `corrigir series do aparelho altera, apaga, inclui e reenvia`() = runTest {
+        repo.carregar()
+        val sessao = repo.iniciarSessao("a", relogio)
+        repo.registrarSerie(sessao.id, serie(1))
+        repo.registrarSerie(sessao.id, serie(2))
+        repo.finalizarSessao(sessao.id, relogio + 60_000)
+        sincronizador.sincronizar()
+
+        val originais = repo.carregar().historico.first { it.id == sessao.id }.series
+        val corrigidas = listOf(
+            originais[0].copy(pesoKg = 45.0),
+            Serie("supino", 2, 40.0, 8, relogio + 5, id = "nova-1"),
+        )
+        repo.corrigirSeries(sessao.id, originais, corrigidas)
+
+        val depois = repo.carregar().historico.first { it.id == sessao.id }.series
+        assertEquals(listOf(45.0 to 10, 40.0 to 8), depois.map { it.pesoKg to it.reps })
+        assertTrue(repo.pendentes().first() > 0)
+
+        sincronizador.sincronizar()
+        assertEquals(0L, repo.pendentes().first())
+        assertEquals(setOf(originais[0].id, "nova-1"), remoto.series.keys)
+        assertEquals(45.0, remoto.series[originais[0].id]?.second?.pesoKg)
+    }
+
+    @Test
+    fun `corrigir series de treino que so esta no Supabase precisa de internet`() = runTest {
+        val antiga = Serie("supino", 1, 40.0, 10, 5, id = "r1")
+        remoto.sessoes["velha"] = Triple("a", 1L, 100L)
+        remoto.series["r1"] = "velha" to antiga
+        repo.carregar()
+
+        remoto.semInternet = true
+        assertFailsWith<java.io.IOException> { repo.corrigirSeries("velha", listOf(antiga), listOf(antiga.copy(reps = 12))) }
+
+        remoto.semInternet = false
+        repo.corrigirSeries("velha", listOf(antiga), listOf(antiga.copy(reps = 12)))
+        assertEquals(12, remoto.series["r1"]?.second?.reps)
+        repo.corrigirSeries("velha", listOf(antiga.copy(reps = 12)), emptyList())
+        assertTrue(remoto.series.isEmpty())
+    }
+
+    @Test
+    fun `excluir treino some na hora, mesmo sem internet, e depois do Supabase`() = runTest {
+        repo.carregar()
+        val sessao = repo.iniciarSessao("a", relogio)
+        repo.registrarSerie(sessao.id, serie(1))
+        repo.finalizarSessao(sessao.id, relogio + 60_000)
+        sincronizador.sincronizar()
+        remoto.historicoRemoto = listOf(Sessao(sessao.id, relogio, relogio + 60_000, "a", series = listOf(serie(1))))
+        repo.carregar() // copia salva com o treino
+
+        remoto.semInternet = true
+        repo.excluirSessao(sessao.id)
+        assertTrue(repo.carregar().historico.none { it.id == sessao.id })
+
+        remoto.semInternet = false
+        sincronizador.sincronizar()
+        assertFalse(sessao.id in remoto.sessoes)
+        assertTrue(remoto.series.isEmpty())
+        assertEquals(0L, repo.pendentes().first())
+    }
+
+    @Test
+    fun `excluir treino que so esta no Supabase precisa de internet`() = runTest {
+        remoto.sessoes["velha"] = Triple("a", 1L, 100L)
+        repo.carregar()
+        remoto.semInternet = true
+        assertFailsWith<java.io.IOException> { repo.excluirSessao("velha") }
+        remoto.semInternet = false
+        repo.excluirSessao("velha")
+        assertFalse("velha" in remoto.sessoes)
+    }
+
+    @Test
     fun `excluir exercicio apaga se nunca usado e arquiva se usado`() = runTest {
         assertEquals(Exclusao.APAGADO, repo.excluirExercicio("novo"))
         assertEquals(listOf("novo"), remoto.apagados)

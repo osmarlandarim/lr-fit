@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import app.lrfit.shared.domain.Agenda
+import app.lrfit.shared.domain.CorrecaoSeries
+import app.lrfit.shared.domain.Serie
 import app.lrfit.shared.domain.Ficha
 import app.lrfit.shared.domain.Sessao
 import app.lrfit.shared.treino.Catalogo
@@ -52,6 +54,8 @@ sealed interface Rota {
     data object Historico : Rota
     /** Um treino do historico; [voltar] = tela de onde veio. */
     data class DetalheSessao(val sessaoId: String, val voltar: Rota) : Rota
+    /** RF08 — Corrigir as series de um treino ja feito. */
+    data class CorrigirSeries(val sessaoId: String, val voltar: Rota) : Rota
     /** Evolucao geral (exercicioId nulo) ou de um exercicio. */
     data class Evolucao(val exercicioId: String?, val voltar: Rota) : Rota
     data object Perfil : Rota
@@ -85,6 +89,20 @@ data class TreinoUiState(
     val pendentes: Long = 0,
     /** RF08 — Dialogo de data e duracao de um treino ja feito, quando aberto. */
     val ajusteHorario: AjusteHorarioUi? = null,
+    /** RF08 — Correcao das series sendo salva / erro ao salvar. */
+    val salvandoSeries: Boolean = false,
+    val erroSeries: String? = null,
+    /** RF08 — Confirmacao de exclusao de um treino, quando aberta. */
+    val exclusaoSessao: ExclusaoSessaoUi? = null,
+)
+
+data class ExclusaoSessaoUi(
+    val sessaoId: String,
+    /** Tela para onde volta depois de excluir. */
+    val voltar: Rota,
+    val series: Int,
+    val excluindo: Boolean = false,
+    val erro: String? = null,
 )
 
 data class AjusteHorarioUi(
@@ -174,6 +192,63 @@ class TreinoViewModel(private val repositorio: TreinoRepositorio) : ViewModel() 
                 throw e
             } catch (e: Exception) {
                 _ui.update { s -> s.copy(ajusteHorario = s.ajusteHorario?.copy(salvando = false, erro = mensagemErro(e))) }
+            }
+        }
+    }
+
+    // --- RF08: corrigir as series de um treino ja feito ---------------------------------
+
+    fun abrirCorrecaoSeries(sessaoId: String, voltar: Rota) =
+        _ui.update { it.copy(rota = Rota.CorrigirSeries(sessaoId, voltar), salvandoSeries = false, erroSeries = null) }
+
+    /** Salva e volta para [voltar]; sem nenhuma mudanca, so volta. */
+    fun salvarCorrecaoSeries(sessao: Sessao, corrigidas: List<Serie>, voltar: Rota) {
+        val dados = _ui.value.dados ?: return
+        val prontas = CorrecaoSeries.preparar(sessao, corrigidas, dados.historico)
+        if (CorrecaoSeries.mudancas(sessao.series, prontas).vazia) {
+            irPara(voltar)
+            return
+        }
+        _ui.update { it.copy(salvandoSeries = true, erroSeries = null) }
+        viewModelScope.launch {
+            try {
+                repositorio.corrigirSeries(sessao.id, sessao.series, prontas)
+                _ui.update { it.copy(salvandoSeries = false, rota = voltar) }
+                recarregar()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _ui.update { it.copy(salvandoSeries = false, erroSeries = mensagemErro(e)) }
+            }
+        }
+    }
+
+    // --- RF08: excluir um treino ja feito ------------------------------------------------
+
+    fun pedirExclusaoSessao(sessaoId: String, series: Int, voltar: Rota) =
+        _ui.update { it.copy(exclusaoSessao = ExclusaoSessaoUi(sessaoId, voltar, series)) }
+
+    fun cancelarExclusaoSessao() = _ui.update { it.copy(exclusaoSessao = null) }
+
+    fun confirmarExclusaoSessao() {
+        val pedido = _ui.value.exclusaoSessao ?: return
+        _ui.update { it.copy(exclusaoSessao = pedido.copy(excluindo = true, erro = null)) }
+        viewModelScope.launch {
+            try {
+                repositorio.excluirSessao(pedido.sessaoId)
+                // Tira da memoria ja, para a tela de detalhe nao piscar o treino excluido.
+                _ui.update { s ->
+                    s.copy(
+                        exclusaoSessao = null,
+                        rota = pedido.voltar,
+                        dados = s.dados?.let { d -> d.copy(historico = d.historico.filter { it.id != pedido.sessaoId }) },
+                    )
+                }
+                recarregar()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _ui.update { s -> s.copy(exclusaoSessao = s.exclusaoSessao?.copy(excluindo = false, erro = mensagemErro(e))) }
             }
         }
     }

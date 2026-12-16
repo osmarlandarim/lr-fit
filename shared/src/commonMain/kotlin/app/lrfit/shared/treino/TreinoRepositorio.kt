@@ -97,6 +97,19 @@ interface TreinoRepositorio {
      * Treino ainda no aparelho: vale na hora e sincroniza depois; so no Supabase: precisa de internet.
      */
     suspend fun ajustarHorarioSessao(sessaoId: String, inicioMillis: Long, fimMillis: Long)
+
+    /**
+     * RF08 — Corrige as series de um treino finalizado. [corrigidas] e a lista completa, todas
+     * com id (id que nao estava em [originais] = serie incluida; id que sumiu = serie apagada).
+     * Treino ainda no aparelho: vale na hora e sincroniza depois; so no Supabase: precisa de internet.
+     */
+    suspend fun corrigirSeries(sessaoId: String, originais: List<Serie>, corrigidas: List<Serie>)
+
+    /**
+     * RF08 — Exclui um treino finalizado com as series dele.
+     * Treino ainda no aparelho: some na hora e e apagado no Supabase depois; so no Supabase: precisa de internet.
+     */
+    suspend fun excluirSessao(sessaoId: String)
 }
 
 /** Acesso ao Supabase. Todas as funcoes lancam excecao sem internet ou em erro do servidor. */

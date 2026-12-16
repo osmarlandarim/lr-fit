@@ -4,6 +4,7 @@ import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToOne
 import app.lrfit.shared.db.BancoLrFit
 import app.lrfit.shared.db.Serie_local
+import app.lrfit.shared.domain.CorrecaoSeries
 import app.lrfit.shared.domain.Exercicio
 import app.lrfit.shared.domain.Ficha
 import app.lrfit.shared.domain.ItemTreino
@@ -68,7 +69,10 @@ class TreinoRepositorioOffline(
             Carregamento(
                 catalogo = copia.catalogo,
                 ficha = copia.ficha,
-                historico = juntarHistorico(copia.historico, sessoesFinalizadasLocais(uid)),
+                historico = juntarHistorico(
+                    copia.historico.filter { it.id !in q.sessoesDescartadas(uid).executeAsList().toSet() },
+                    sessoesFinalizadasLocais(uid),
+                ),
                 descansoPadraoS = copia.descansoPadraoS,
                 sessaoAberta = q.sessaoAberta(uid).executeAsOneOrNull()?.let { sessaoComSeries(it.id, it.treino_id, it.inicio, it.fim, it.tipo_dia_id, it.plano) },
                 offline = offline,
@@ -157,6 +161,48 @@ class TreinoRepositorioOffline(
             true
         }
         if (noAparelho) aoMudar() else remoto.ajustarHorarioSessao(sessaoId, inicioMillis, fimMillis)
+    }
+
+    override suspend fun corrigirSeries(sessaoId: String, originais: List<Serie>, corrigidas: List<Serie>) {
+        val noAparelho = local {
+            q.sessaoPorId(sessaoId).executeAsOneOrNull() ?: return@local false
+            q.transaction {
+                // No aparelho vale o que esta gravado aqui (pode ter mais que a tela viu).
+                val gravadas = q.seriesDaSessao(sessaoId).executeAsList()
+                val m = CorrecaoSeries.mudancas(gravadas.map { it.dominio() }, corrigidas)
+                for (id in m.removidas) {
+                    val enviada = gravadas.first { it.id == id }.enviada == 1L
+                    if (enviada) q.marcarSerieRemovida(id) else q.apagarSerie(id)
+                }
+                for (s in m.alteradas) {
+                    q.atualizarSerie(s.numero.toLong(), s.pesoKg, s.reps.toLong(), if (s.recorde) 1L else 0L, s.id!!)
+                }
+                for (s in m.novas) {
+                    q.inserirSerie(
+                        s.id!!, sessaoId, s.exercicioId, s.exercicioPrevistoId, s.numero.toLong(),
+                        s.pesoKg, s.reps.toLong(), s.feitaEmMillis, if (s.recorde) 1L else 0L,
+                    )
+                }
+            }
+            true
+        }
+        if (noAparelho) {
+            aoMudar()
+            return
+        }
+        // So no Supabase: os ids vem da tela, entao repetir depois de uma falha nao duplica.
+        val m = CorrecaoSeries.mudancas(originais, corrigidas)
+        for (s in m.novas + m.alteradas) remoto.enviarSerie(sessaoId, s)
+        for (id in m.removidas) remoto.apagarSerie(id)
+    }
+
+    override suspend fun excluirSessao(sessaoId: String) {
+        val noAparelho = local {
+            q.sessaoPorId(sessaoId).executeAsOneOrNull() ?: return@local false
+            q.descartarSessao(sessaoId)
+            true
+        }
+        if (noAparelho) aoMudar() else remoto.apagarSessao(sessaoId)
     }
 
     // --- Apoio ---------------------------------------------------------------------------

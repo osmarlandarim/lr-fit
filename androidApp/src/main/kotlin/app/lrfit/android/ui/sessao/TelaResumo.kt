@@ -42,6 +42,8 @@ fun TelaResumo(
     aoConcluir: () -> Unit,
     /** RF08 — Treino de outro dia registrado agora: ajustar data e duracao. */
     aoAjustarHorario: () -> Unit,
+    /** RF08 — Errou uma carga ou repeticao: corrigir as series. */
+    aoCorrigirSeries: () -> Unit,
     /** Peso no dia do treino, para estimar as calorias (nulo = sem peso registrado). */
     pesoKg: Double?,
 ) {
@@ -106,6 +108,11 @@ fun TelaResumo(
                 item { SecaoMapaMuscular(resumo.musculos, catalogo) }
             }
             item {
+                if (resumo.series > 0) {
+                    TextButton(onClick = aoCorrigirSeries, modifier = Modifier.fillMaxWidth()) {
+                        Text("Errou alguma série? Corrigir séries")
+                    }
+                }
                 TextButton(onClick = aoAjustarHorario, modifier = Modifier.fillMaxWidth()) {
                     Text("Foi em outro dia? Ajustar data e duração")
                 }

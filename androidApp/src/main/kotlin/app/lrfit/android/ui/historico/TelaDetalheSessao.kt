@@ -47,6 +47,10 @@ fun TelaDetalheSessao(
     aoAbrirExercicio: (String) -> Unit,
     /** RF08 — Abre o ajuste de data, hora e duracao. */
     aoAjustarHorario: () -> Unit,
+    /** RF08 — Abre a correcao das series. */
+    aoCorrigirSeries: () -> Unit,
+    /** RF08 — Pede a exclusao do treino (com confirmacao). */
+    aoExcluir: () -> Unit,
     aoVoltar: () -> Unit,
     /** Peso no dia do treino, para estimar as calorias. */
     pesoKg: Double?,
@@ -73,6 +77,9 @@ fun TelaDetalheSessao(
                     IconButton(onClick = aoVoltar) { Icon(painterResource(R.drawable.ic_voltar), contentDescription = "Voltar") }
                 },
                 actions = {
+                    IconButton(onClick = aoExcluir) {
+                        Icon(painterResource(R.drawable.ic_remover), contentDescription = "Excluir treino")
+                    }
                     if (resumo.series > 0) {
                         BotaoCompartilharResumo(
                             titulo = dados.nomeSessao(sessao),
@@ -106,7 +113,10 @@ fun TelaDetalheSessao(
             }
             item { NotaCalorias(kcal) }
             item {
-                TextButton(onClick = aoAjustarHorario) { Text("Ajustar data e duração") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = aoCorrigirSeries) { Text("Corrigir séries") }
+                    TextButton(onClick = aoAjustarHorario) { Text("Ajustar data e duração") }
+                }
             }
             if (porExercicio.isEmpty()) {
                 item {
