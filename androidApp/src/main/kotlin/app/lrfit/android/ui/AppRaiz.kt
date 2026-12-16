@@ -35,6 +35,8 @@ import app.lrfit.shared.treino.Exclusao
 import app.lrfit.android.ui.evolucao.TelaEvolucao
 import app.lrfit.android.ui.ficha.EditorFichaViewModel
 import app.lrfit.android.ui.ficha.ImportarFichaViewModel
+import app.lrfit.android.ui.ficha.PdfRecebido
+import android.net.Uri
 import app.lrfit.android.ui.ficha.TelaImportarFicha
 import app.lrfit.android.LrFitApp
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -204,6 +206,16 @@ private fun Tela(rota: Rota, conta: EstadoSessao.Logado, vms: AppVms, escolhas: 
         }
     }
     val importarPdf = { escolherPdf.launch(arrayOf("application/pdf")) }
+
+    // RF01 — PDF que chegou de outro app (WhatsApp › Compartilhar): abre a revisao direto.
+    val pdfRecebido by PdfRecebido.pendente.collectAsStateWithLifecycle()
+    LaunchedEffect(pdfRecebido, dados != null) {
+        val pdf = pdfRecebido ?: return@LaunchedEffect
+        val catalogo = dados?.catalogo ?: return@LaunchedEffect
+        PdfRecebido.consumir()
+        vms.importar.ler(contexto, Uri.fromFile(pdf.arquivo), catalogo, pdf.nome)
+        irPara(Rota.ImportarFicha(voltar = if (rota is Rota.ImportarFicha) rota.voltar else rota))
+    }
 
     treinoUi.ajusteHorario?.let { a ->
         DialogoAjustarHorario(

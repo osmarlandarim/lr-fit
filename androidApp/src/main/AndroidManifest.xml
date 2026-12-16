@@ -33,6 +33,14 @@
                 <data android:mimeType="application/pdf" />
             </intent-filter>
 
+            <!-- RF01: "Abrir com" LR-FIT num PDF (gerenciador de arquivos, e-mail...). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/pdf" />
+            </intent-filter>
+
             <!-- RF10: links dos e-mails de confirmacao de conta e de nova senha (lrfit://auth/...). -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

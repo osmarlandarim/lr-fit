@@ -72,7 +72,7 @@ class LrFitApp : Application() {
     /** LGPD — Exclusao da conta: apaga o que o aparelho guarda da pessoa. */
     suspend fun apagarDadosLocais(usuarioId: String) = withContext(Dispatchers.IO) {
         banco.treinoQueries.apagarDadosDoUsuario(usuarioId)
-        listOf(File(filesDir, "fotos_exercicio"), File(filesDir, "conta"), File(cacheDir, "fotos"), File(cacheDir, "compartilhar"))
+        listOf(File(filesDir, "fotos_exercicio"), File(filesDir, "conta"), File(cacheDir, "fotos"), File(cacheDir, "compartilhar"), File(cacheDir, "pdf_recebido"))
             .forEach { it.deleteRecursively() }
         cronometro.encerrarTreino()
     }

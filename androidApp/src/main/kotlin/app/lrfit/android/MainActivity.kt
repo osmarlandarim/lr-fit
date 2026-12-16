@@ -2,6 +2,8 @@ package app.lrfit.android
 
 import android.content.Intent
 import android.os.Bundle
+import android.widget.Toast
+import app.lrfit.android.ui.ficha.PdfRecebido
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -39,6 +41,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         tratarLink(intent)
+        // Recriada (ex.: girou a tela): o PDF desse intent ja foi recebido.
+        if (savedInstanceState == null) receberPdf(intent)
         manterNotificacaoDoTreino()
         setContent {
             LrFitTheme {
@@ -50,6 +54,17 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         tratarLink(intent)
+        receberPdf(intent)
+    }
+
+    /** RF01 — PDF da ficha vindo do WhatsApp (Compartilhar) ou de "Abrir com". */
+    private fun receberPdf(intent: Intent?) {
+        val uri = PdfRecebido.uriDoIntent(intent) ?: return
+        lifecycleScope.launch {
+            if (!PdfRecebido.receber(this@MainActivity, uri)) {
+                Toast.makeText(this@MainActivity, "Não foi possível abrir o PDF.", Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     /**

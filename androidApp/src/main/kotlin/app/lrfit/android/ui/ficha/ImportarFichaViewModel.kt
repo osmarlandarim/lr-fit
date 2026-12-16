@@ -69,7 +69,8 @@ class ImportarFichaViewModel(private val repositorio: TreinoRepositorio) : ViewM
     /** Exercicios ja criados numa tentativa anterior de salvar (evita duplicar ao tentar de novo). */
     private val criados = mutableMapOf<String, String>()
 
-    fun ler(contexto: Context, uri: Uri, catalogo: Catalogo) {
+    /** [nomeArquivo]: nome original, quando o PDF veio de outro app (ja copiado para o cache). */
+    fun ler(contexto: Context, uri: Uri, catalogo: Catalogo, nomeArquivo: String? = null) {
         leitura?.cancel()
         criados.clear()
         _ui.value = ImportarFichaUi(lendo = true)
@@ -86,7 +87,7 @@ class ImportarFichaViewModel(private val repositorio: TreinoRepositorio) : ViewM
                 }
                 val ativos = catalogo.exercicios.values.filter { !it.arquivado }
                 _ui.value = ImportarFichaUi(
-                    nomeFicha = ficha.nome ?: LeitorPdfAparelho.nomeArquivo(contexto, uri)?.take(60) ?: "Ficha do PDF",
+                    nomeFicha = ficha.nome ?: (nomeArquivo ?: LeitorPdfAparelho.nomeArquivo(contexto, uri))?.removeSuffix(".pdf")?.take(60) ?: "Ficha do PDF",
                     treinos = ficha.treinos.map { t ->
                         TreinoRevisao(
                             nome = t.nome,
