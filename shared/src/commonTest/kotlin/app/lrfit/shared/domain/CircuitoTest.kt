@@ -76,4 +76,32 @@ class CircuitoTest {
         assertEquals(300, Circuito.INTERVALO_EMOM.ajustar(300, 1))
         assertEquals("1 min 30s", Circuito.tempo(90))
     }
+
+    @Test
+    fun `avisos do relogio contam os 3 ultimos segundos e a troca de fase`() {
+        val fases = Circuito.fases(ConfigCircuito(FormatoCircuito.TABATA, 20, 5, 2), 1)
+        // Preparo 10 s, esforco 20 s, descanso 5 s (curto: so o longo), esforco 20 s.
+        assertEquals(
+            listOf(
+                7_000L to false, 8_000L to false, 9_000L to false, 10_000L to true,
+                27_000L to false, 28_000L to false, 29_000L to false, 30_000L to true,
+                35_000L to true,
+                52_000L to false, 53_000L to false, 54_000L to false, 55_000L to true,
+            ),
+            Circuito.avisos(fases),
+        )
+    }
+
+    @Test
+    fun `estado do circuito vai e volta pelo protocolo do relogio`() {
+        val estado = app.lrfit.shared.relogio.EstadoRelogio(
+            ativo = true,
+            circuito = app.lrfit.shared.relogio.CircuitoRelogio(Circuito.padrao(FormatoCircuito.EMOM, 2), listOf(0, 2), 1_000, pausadoEm = 5_000),
+        )
+        val volta = app.lrfit.shared.relogio.ProtocoloRelogio.estado(app.lrfit.shared.relogio.ProtocoloRelogio.codificar(estado))
+        assertEquals(estado, volta)
+        assertEquals(4_000L, volta.circuito!!.decorridoMs(99_000))
+        val cmd = app.lrfit.shared.relogio.ComandoRelogio.VoltaCircuito
+        assertEquals(cmd, app.lrfit.shared.relogio.ProtocoloRelogio.comando(app.lrfit.shared.relogio.ProtocoloRelogio.codificar(cmd)))
+    }
 }

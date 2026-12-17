@@ -44,7 +44,14 @@ class MainActivity : ComponentActivity(), DataClient.OnDataChangedListener {
         super.onCreate(savedInstanceState)
         setContent {
             val bpm by ServicoTreino.bpm.collectAsState()
-            TelaRelogio(estado = estado, doDia = doDia, bpm = bpm, aoComando = ::enviar, aoFimDescanso = ::fimDescansoNaTela)
+            TelaRelogio(
+                estado = estado,
+                doDia = doDia,
+                bpm = bpm,
+                aoComando = ::enviar,
+                aoFimDescanso = ::fimDescansoNaTela,
+                aoTrocarFase = ::trocaDeFaseNaTela,
+            )
         }
     }
 
@@ -104,6 +111,11 @@ class MainActivity : ComponentActivity(), DataClient.OnDataChangedListener {
 
     /** O servico ja vibra no fim do descanso; a tela so vibra se ele nao estiver rodando. */
     private fun fimDescansoNaTela() {
+        if (!ServicoTreino.rodando.value) ServicoTreino.vibrar(this)
+    }
+
+    /** Circuito: o servico ja vibra nas trocas de fase; a tela so vibra se ele nao estiver rodando. */
+    private fun trocaDeFaseNaTela() {
         if (!ServicoTreino.rodando.value) ServicoTreino.vibrar(this)
     }
 

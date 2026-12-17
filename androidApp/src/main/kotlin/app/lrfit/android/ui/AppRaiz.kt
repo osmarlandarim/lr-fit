@@ -416,6 +416,7 @@ private fun Tela(rota: Rota, conta: EstadoSessao.Logado, vms: AppVms, escolhas: 
             aoAbrirMedidas = { irPara(Rota.Medidas(rota)) },
             aoVoltar = { irPara(rota.voltar) },
             mostrarVoltar = rota.aba == null,
+            fotos = perfil?.fotos.orEmpty(),
         )
         Rota.Perfil -> TelaPerfil(
             conta = conta,

@@ -53,6 +53,7 @@ import app.lrfit.shared.domain.Funcional
 import app.lrfit.shared.domain.Perfil
 import app.lrfit.shared.domain.TipoMedida
 import app.lrfit.shared.domain.Medida
+import app.lrfit.shared.domain.FotoProgresso
 import app.lrfit.android.ui.perfil.formatarMedida
 import app.lrfit.android.ui.perfil.formatarVariacao
 import app.lrfit.shared.domain.Recordes
@@ -109,12 +110,19 @@ fun TelaEvolucao(
     aoAbrirMedidas: () -> Unit,
     aoVoltar: () -> Unit,
     mostrarVoltar: Boolean = true,
+    /** RF15 — Fotos de progresso, para o relatorio em PDF. */
+    fotos: List<FotoProgresso> = emptyList(),
 ) {
     BackHandler(onBack = aoVoltar)
+    var relatorio by rememberSaveable { mutableStateOf(false) }
+    if (relatorio) DialogoRelatorio(dados, medidas, fotos, perfil?.nome) { relatorio = false }
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(exercicioId?.let { dados.catalogo.nomeExercicio(it) } ?: "Evolução") },
+                actions = {
+                    if (exercicioId == null) TextButton(onClick = { relatorio = true }) { Text("Relatório PDF") }
+                },
                 navigationIcon = {
                     if (mostrarVoltar) {
                         IconButton(onClick = aoVoltar) { Icon(painterResource(R.drawable.ic_voltar), contentDescription = "Voltar") }

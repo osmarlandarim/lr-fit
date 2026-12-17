@@ -1,6 +1,9 @@
 package app.lrfit.shared.domain
 
+import kotlinx.serialization.Serializable
+
 /** RF04 (funcional, etapa 2) — Formatos do modo circuito. */
+@Serializable
 enum class FormatoCircuito(val rotulo: String, val descricao: String) {
     TABATA("Tabata", "Esforço e descanso curtos; a cada rodada, o próximo exercício da lista."),
     EMOM("EMOM", "A cada intervalo, um exercício: faça as repetições e descanse o que sobrar."),
@@ -13,6 +16,7 @@ enum class FormatoCircuito(val rotulo: String, val descricao: String) {
  * - EMOM: um intervalo de [trabalhoS] por exercicio, [rodadas] intervalos.
  * - AMRAP: [trabalhoS] de tempo total, uma rodada so.
  */
+@Serializable
 data class ConfigCircuito(val formato: FormatoCircuito, val trabalhoS: Int, val descansoS: Int, val rodadas: Int)
 
 /**
@@ -87,6 +91,21 @@ object Circuito {
             inicioMs = fimMs
         }
         return Posicao(fases.lastIndex, 0, terminou = true)
+    }
+
+    /**
+     * Avisos por vibracao (relogio): tempo desde o inicio, em ms, e se e o aviso longo (troca de
+     * fase e fim) ou um toque curto dos 3 ultimos segundos. Fases curtas (menos de 6 s) so tem o longo.
+     */
+    fun avisos(fases: List<Fase>): List<Pair<Long, Boolean>> {
+        val lista = mutableListOf<Pair<Long, Boolean>>()
+        var fimMs = 0L
+        fases.forEach { f ->
+            fimMs += f.duracaoS * 1000L
+            if (f.duracaoS >= 6) (3 downTo 1).forEach { s -> lista += (fimMs - s * 1000L) to false }
+            lista += fimMs to true
+        }
+        return lista
     }
 
     /** Indices das fases de esforco ja terminadas ate [decorridoMs], na ordem. */

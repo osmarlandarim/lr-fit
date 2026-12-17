@@ -35,6 +35,8 @@ import androidx.wear.ongoing.Status
 import app.lrfit.shared.domain.AmostraFc
 import app.lrfit.shared.relogio.EstadoRelogio
 import app.lrfit.shared.relogio.LoteFc
+import app.lrfit.shared.domain.Circuito
+import app.lrfit.shared.relogio.CircuitoRelogio
 import app.lrfit.shared.relogio.ProtocoloRelogio
 import com.google.android.gms.wearable.DataClient
 import com.google.android.gms.wearable.DataEvent
@@ -118,6 +120,44 @@ class ServicoTreino : Service(), DataClient.OnDataChangedListener {
             iniciarFc()
         }
         agendarFimDescanso(novo.descansoFimMillis)
+        agendarCircuito(novo.circuito)
+    }
+
+    // --- Circuito (funcional, etapa 2) ------------------------------------------------------
+
+    private var vibracoesCircuito: Job? = null
+    private var circuitoAgendado: CircuitoRelogio? = null
+
+    /**
+     * Vibra nas trocas de fase (longo) e nos 3 ultimos segundos (curto), tambem com a tela
+     * apagada. Pausa, encerramento ou outro circuito cancelam e reagendam.
+     */
+    private fun agendarCircuito(c: CircuitoRelogio?) {
+        val ativo = c?.takeIf { !it.encerrado && it.pausadoEm == null }
+        if (ativo == circuitoAgendado) return
+        circuitoAgendado = ativo
+        vibracoesCircuito?.cancel()
+        if (ativo == null) return
+        val fases = Circuito.fases(ativo.config, ativo.participantes.size)
+        val decorrido = ativo.decorridoMs(System.currentTimeMillis())
+        val avisos = Circuito.avisos(fases).filter { it.first > decorrido }
+        if (avisos.isEmpty()) return
+        val total = avisos.last().first - decorrido
+        val trava = getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "LrFit:circuito")
+            .apply { acquire(total.coerceAtMost(MAX_CIRCUITO_MS) + 5_000) }
+        vibracoesCircuito = escopo.launch {
+            try {
+                for ((quando, longo) in avisos) {
+                    val espera = ativo.inicioMillis + quando - System.currentTimeMillis()
+                    if (espera > 0) delay(espera)
+                    if (longo) vibrar(this@ServicoTreino) else vibrarCurto(this@ServicoTreino)
+                }
+                delay(2_000)
+            } finally {
+                if (trava.isHeld) trava.release()
+            }
+        }
     }
 
     // --- Mostrador (Ongoing Activity) -------------------------------------------------------
@@ -284,6 +324,7 @@ class ServicoTreino : Service(), DataClient.OnDataChangedListener {
         private const val ID_NOTIFICACAO = 1
         private const val ENVIO_MS = 10_000L
         private const val MAX_DESCANSO_MS = 15 * 60_000L
+        private const val MAX_CIRCUITO_MS = 90 * 60_000L
 
         private val _rodando = MutableStateFlow(false)
         /** O servico esta cuidando do descanso (a tela nao precisa vibrar). */
@@ -309,14 +350,16 @@ class ServicoTreino : Service(), DataClient.OnDataChangedListener {
             nm.createNotificationChannel(NotificationChannel(CANAL, "Treino em andamento", NotificationManager.IMPORTANCE_LOW))
         }
 
-        fun vibrar(context: Context) {
+        /** Toque curto (contagem dos 3 ultimos segundos do circuito). */
+        fun vibrarCurto(context: Context) = vibrar(context, VibrationEffect.createOneShot(120, VibrationEffect.DEFAULT_AMPLITUDE))
+
+        fun vibrar(context: Context, padrao: VibrationEffect = VibrationEffect.createWaveform(longArrayOf(0, 400, 200, 400, 200, 600), -1)) {
             val vibrador = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
             } else {
                 @Suppress("DEPRECATION")
                 context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
             }
-            val padrao = VibrationEffect.createWaveform(longArrayOf(0, 400, 200, 400, 200, 600), -1)
             // Como alarme: vibra com a tela apagada e no modo de economia do relogio.
             if (Build.VERSION.SDK_INT >= 33) {
                 vibrador.vibrate(padrao, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM))

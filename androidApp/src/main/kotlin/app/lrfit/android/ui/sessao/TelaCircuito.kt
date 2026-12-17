@@ -77,7 +77,9 @@ data class CircuitoUi(
 }
 
 /** O que fazer na proxima serie pendente: "12 reps", "30s", "20 kg × 12". */
-private fun alvo(e: ExercicioUi): String {
+private fun alvo(e: ExercicioUi, config: ConfigCircuito): String {
+    // No Tabata, o exercicio por tempo dura o esforco.
+    Circuito.segundosDoEsforco(config)?.takeIf { e.medida == TipoMedida.TEMPO }?.let { return "${it}s" }
     val s = e.series.firstOrNull { !it.feita } ?: e.series.lastOrNull() ?: return ""
     return when (e.medida) {
         TipoMedida.TEMPO -> s.pesoTexto.takeIf { it.isNotBlank() }?.let { "${it}s" } ?: ""
@@ -239,7 +241,7 @@ fun TelaCircuito(ui: SessaoUi, c: CircuitoUi, dados: DadosTreino, vm: SessaoView
                 Text("A seguir", style = MaterialTheme.typography.labelLarge, color = texto)
             }
             Text(nome(p), style = MaterialTheme.typography.headlineMedium, color = texto, textAlign = TextAlign.Center)
-            e?.let { alvo(it) }?.takeIf { it.isNotEmpty() }?.let {
+            e?.let { alvo(it, c.config) }?.takeIf { it.isNotEmpty() }?.let {
                 Text(it, style = MaterialTheme.typography.titleLarge, color = texto)
             }
             if (fase.tipo == TipoFase.TRABALHO && c.participantes.size > 1) {
@@ -257,7 +259,7 @@ fun TelaCircuito(ui: SessaoUi, c: CircuitoUi, dados: DadosTreino, vm: SessaoView
             c.participantes.forEachIndexed { p, ex ->
                 val e = ui.exercicios.getOrNull(ex)
                 Text(
-                    listOfNotNull(nome(p), e?.let { alvo(it) }?.takeIf { it.isNotEmpty() }).joinToString(" · "),
+                    listOfNotNull(nome(p), e?.let { alvo(it, c.config) }?.takeIf { it.isNotEmpty() }).joinToString(" · "),
                     style = MaterialTheme.typography.bodyLarge,
                     color = texto,
                     textAlign = TextAlign.Center,

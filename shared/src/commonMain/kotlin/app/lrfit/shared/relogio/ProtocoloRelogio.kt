@@ -2,6 +2,7 @@ package app.lrfit.shared.relogio
 
 import app.lrfit.shared.domain.Agenda
 import app.lrfit.shared.domain.AmostraFc
+import app.lrfit.shared.domain.ConfigCircuito
 import app.lrfit.shared.domain.TipoMedida
 import app.lrfit.shared.treino.Catalogo
 import kotlinx.serialization.SerialName
@@ -25,7 +26,26 @@ data class EstadoRelogio(
     val proximo: String? = null,
     /** Mensagem de erro da ultima acao (ex.: serie com valor invalido). */
     val aviso: String? = null,
+    /** Funcional, etapa 2 — circuito em andamento no celular. */
+    val circuito: CircuitoRelogio? = null,
 )
+
+/**
+ * Circuito (Tabata, EMOM, AMRAP): o relogio monta as fases com [Circuito.fases] e calcula a
+ * posicao pelo relogio de parede. [inicioMillis] ja descontadas as pausas terminadas.
+ */
+@Serializable
+data class CircuitoRelogio(
+    val config: ConfigCircuito,
+    /** Indices em [EstadoRelogio.exercicios], na ordem do circuito. */
+    val participantes: List<Int>,
+    val inicioMillis: Long,
+    val pausadoEm: Long? = null,
+    val voltas: Int = 0,
+    val encerrado: Boolean = false,
+) {
+    fun decorridoMs(agora: Long): Long = ((pausadoEm ?: agora) - inicioMillis).coerceAtLeast(0)
+}
 
 @Serializable
 data class ExercicioRelogio(
@@ -69,6 +89,23 @@ sealed interface ComandoRelogio {
     @Serializable
     @SerialName("pular_descanso")
     data object PularDescanso : ComandoRelogio
+
+    @Serializable
+    @SerialName("pausar_circuito")
+    data object PausarCircuito : ComandoRelogio
+
+    @Serializable
+    @SerialName("continuar_circuito")
+    data object ContinuarCircuito : ComandoRelogio
+
+    /** AMRAP: uma volta completa pela lista. */
+    @Serializable
+    @SerialName("volta_circuito")
+    data object VoltaCircuito : ComandoRelogio
+
+    @Serializable
+    @SerialName("encerrar_circuito")
+    data object EncerrarCircuito : ComandoRelogio
 }
 
 /** RF13 — Batimentos lidos no relogio durante o treino que comecou em [inicioSessaoMillis]. */

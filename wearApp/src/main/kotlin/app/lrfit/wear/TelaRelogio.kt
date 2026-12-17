@@ -41,7 +41,14 @@ import java.time.LocalDate
 import kotlinx.coroutines.delay
 
 @Composable
-fun TelaRelogio(estado: EstadoRelogio, doDia: TreinoDoDiaRelogio?, bpm: Int?, aoComando: (ComandoRelogio) -> Unit, aoFimDescanso: () -> Unit) {
+fun TelaRelogio(
+    estado: EstadoRelogio,
+    doDia: TreinoDoDiaRelogio?,
+    bpm: Int?,
+    aoComando: (ComandoRelogio) -> Unit,
+    aoFimDescanso: () -> Unit,
+    aoTrocarFase: () -> Unit = {},
+) {
     MaterialTheme {
         AppScaffold {
             var agora by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -59,8 +66,10 @@ fun TelaRelogio(estado: EstadoRelogio, doDia: TreinoDoDiaRelogio?, bpm: Int?, ao
                     delay(250)
                 }
             }
+            val circuito = estado.circuito?.takeIf { !it.encerrado }
             when {
                 !estado.ativo -> SemTreino(doDia)
+                circuito != null -> TelaCircuito(estado, circuito, aoComando, aoTrocarFase)
                 fimDescanso != null && agora < fimDescanso -> Descanso(estado, fimDescanso - agora, bpm, aoComando)
                 else -> Exercicios(estado, bpm, aoComando)
             }

@@ -1,0 +1,179 @@
+package app.lrfit.android.ui.evolucao
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import app.lrfit.android.LrFitApp
+import app.lrfit.android.ui.historico.Datas
+import app.lrfit.android.ui.historico.nomeSessao
+import app.lrfit.android.ui.perfil.CampoData
+import app.lrfit.android.ui.treino.DadosTreino
+import app.lrfit.shared.domain.AnguloFoto
+import app.lrfit.shared.domain.CampoMedida
+import app.lrfit.shared.domain.Comparacao
+import app.lrfit.shared.domain.Corpo
+import app.lrfit.shared.domain.FotoProgresso
+import app.lrfit.shared.domain.Medida
+import app.lrfit.shared.domain.RelatorioEvolucao
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.LocalDate
+
+/** Periodos do relatorio. */
+enum class PeriodoRelatorio(val rotulo: String) {
+    ESTE_MES("Este mês"), MES_PASSADO("Mês passado"), DIAS_30("Últimos 30 dias"), MESES_3("Últimos 3 meses"), PERSONALIZADO("Escolher datas");
+
+    /** Inicio e fim (inclusivo). */
+    fun datas(hoje: LocalDate): Pair<LocalDate, LocalDate>? = when (this) {
+        ESTE_MES -> hoje.withDayOfMonth(1) to hoje
+        MES_PASSADO -> hoje.minusMonths(1).withDayOfMonth(1).let { it to it.plusMonths(1).minusDays(1) }
+        DIAS_30 -> hoje.minusDays(29) to hoje
+        MESES_3 -> hoje.minusMonths(3).plusDays(1) to hoje
+        PERSONALIZADO -> null
+    }
+}
+
+/** RF15 — Relatorio de evolucao em PDF: escolhe o periodo e se as fotos entram. */
+@Composable
+fun DialogoRelatorio(
+    dados: DadosTreino,
+    medidas: List<Medida>,
+    fotos: List<FotoProgresso>,
+    nome: String?,
+    aoFechar: () -> Unit,
+) {
+    val contexto = LocalContext.current
+    val escopo = rememberCoroutineScope()
+    val hoje = LocalDate.now()
+    var periodo by rememberSaveable { mutableStateOf(PeriodoRelatorio.ESTE_MES) }
+    var deTexto by rememberSaveable { mutableStateOf(hoje.withDayOfMonth(1).toString()) }
+    var ateTexto by rememberSaveable { mutableStateOf(hoje.toString()) }
+    var comFotos by rememberSaveable { mutableStateOf(false) }
+    var gerando by rememberSaveable { mutableStateOf(false) }
+    var erro by rememberSaveable { mutableStateOf<String?>(null) }
+
+    val (de, ate) = periodo.datas(hoje) ?: (LocalDate.parse(deTexto) to LocalDate.parse(ateTexto))
+    val invalido = de > ate
+    val fotosNoPeriodo = fotos.filter { it.data in de.toString()..ate.toString() }
+    val datasFotos = fotosNoPeriodo.map { it.data }.distinct().sorted()
+
+    fun gerar() {
+        gerando = true
+        erro = null
+        escopo.launch {
+            try {
+                val app = contexto.applicationContext as LrFitApp
+                val relatorio = withContext(Dispatchers.Default) {
+                    RelatorioEvolucao.montar(
+                        historico = dados.historico,
+                        catalogo = dados.catalogo.exercicios,
+                        nomeSessao = { dados.nomeSessao(it) },
+                        medidas = medidas,
+                        fotos = fotos,
+                        inicio = de.toString(),
+                        fim = ate.toString(),
+                        inicioMillis = Datas.inicio(de),
+                        fimMillis = Datas.inicio(ate.plusDays(1)),
+                    )
+                }
+                val fotosPdf = if (comFotos && datasFotos.isNotEmpty()) {
+                    val antes = datasFotos.first()
+                    val depois = datasFotos.last()
+                    val porAngulo = AnguloFoto.entries.mapNotNull { a ->
+                        val fa = Comparacao.foto(fotos, antes, a)
+                        val fd = Comparacao.foto(fotos, depois, a).takeIf { depois != antes }
+                        if (fa == null && fd == null) null
+                        else a to (fa?.let { app.fotosProgresso.carregar(it.arquivoPath, 900) } to fd?.let { app.fotosProgresso.carregar(it.arquivoPath, 900) })
+                    }.toMap()
+                    RelatorioPdf.Fotos(antes, depois, porAngulo)
+                } else null
+                val pesos = Corpo.serie(medidas, CampoMedida.PESO, de.toString()).filter { it.first <= ate.toString() }
+                val arquivo = withContext(Dispatchers.IO) {
+                    RelatorioPdf.gerar(contexto, relatorio, nome, pesos, fotosPdf, dados.catalogo::nomeExercicio)
+                }
+                RelatorioPdf.compartilhar(contexto, arquivo)
+                aoFechar()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                erro = "Não foi possível gerar o PDF."
+            } finally {
+                gerando = false
+            }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = { if (!gerando) aoFechar() },
+        title = { Text("Relatório em PDF") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    "Treinos, frequência, peso e medidas, exercícios e recordes do período, para enviar à treinadora.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PeriodoRelatorio.entries.forEach { p ->
+                        FilterChip(selected = p == periodo, onClick = { periodo = p }, label = { Text(p.rotulo) })
+                    }
+                }
+                if (periodo == PeriodoRelatorio.PERSONALIZADO) {
+                    CampoData("De", deTexto, { it?.let { d -> deTexto = d } }, Modifier.fillMaxWidth())
+                    CampoData("Até", ateTexto, { it?.let { d -> ateTexto = d } }, Modifier.fillMaxWidth())
+                } else {
+                    Text(
+                        "${Datas.formatar(de, "dd/MM/yyyy")} a ${Datas.formatar(ate, "dd/MM/yyyy")}",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                if (invalido) {
+                    Text("A data inicial vem depois da final.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = comFotos && datasFotos.isNotEmpty(), onCheckedChange = { comFotos = it }, enabled = datasFotos.isNotEmpty())
+                    Column {
+                        Text("Incluir fotos de progresso")
+                        Text(
+                            if (datasFotos.isEmpty()) "Sem fotos no período."
+                            else "Primeira e última data do período. Só envie a quem você confia.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                erro?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = ::gerar, enabled = !gerando && !invalido) {
+                if (gerando) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text("Gerar e enviar")
+            }
+        },
+        dismissButton = { TextButton(onClick = aoFechar, enabled = !gerando) { Text("Cancelar") } },
+    )
+}

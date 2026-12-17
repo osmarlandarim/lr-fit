@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import app.lrfit.android.relogio.PonteRelogio
+import app.lrfit.shared.relogio.CircuitoRelogio
 import app.lrfit.shared.relogio.ComandoRelogio
 import app.lrfit.shared.relogio.EstadoRelogio
 import app.lrfit.shared.relogio.ExercicioRelogio
@@ -193,6 +194,16 @@ class SessaoViewModel(
             descansoTotalS = treino?.descanso?.totalS,
             proximo = treino?.descanso?.proximo,
             aviso = ui.erro,
+            circuito = ui.circuito?.let { c ->
+                CircuitoRelogio(
+                    config = c.config,
+                    participantes = c.participantes,
+                    inicioMillis = c.inicioMillis + c.pausaMs,
+                    pausadoEm = c.pausadoEm,
+                    voltas = c.voltas,
+                    encerrado = c.encerrado,
+                )
+            },
         )
     }
 
@@ -228,6 +239,10 @@ class SessaoViewModel(
             }
             is ComandoRelogio.AjustarDescanso -> ajustarDescanso(comando.deltaS)
             ComandoRelogio.PularDescanso -> pularDescanso()
+            ComandoRelogio.PausarCircuito -> pausarCircuito()
+            ComandoRelogio.ContinuarCircuito -> continuarCircuito()
+            ComandoRelogio.VoltaCircuito -> voltaDoCircuito()
+            ComandoRelogio.EncerrarCircuito -> encerrarCircuito()
         }
     }
 
