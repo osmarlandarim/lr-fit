@@ -41,7 +41,13 @@ data class ItemRevisao(
     val equipamento: Equipamento,
 )
 
-data class TreinoRevisao(val nome: String, val titulo: String?, val itens: List<ItemRevisao>)
+data class TreinoRevisao(
+    val nome: String,
+    val titulo: String?,
+    val itens: List<ItemRevisao>,
+    /** Dias da semana do PDF (vao para a agenda). */
+    val diasSemana: Set<Int> = emptySet(),
+)
 
 data class ImportarFichaUi(
     val lendo: Boolean = false,
@@ -80,8 +86,8 @@ class ImportarFichaViewModel(private val repositorio: TreinoRepositorio) : ViewM
                 val ficha = LeitorFichaPdf.ler(linhas)
                 if (ficha.treinos.isEmpty()) {
                     _ui.value = ImportarFichaUi(
-                        erroLeitura = "Não encontrei a tabela de exercícios neste PDF. " +
-                            "A importação lê fichas com as colunas Exercício, Séries e Repetições.",
+                        erroLeitura = "Não encontrei os exercícios neste PDF. A importação lê fichas com as colunas " +
+                            "Exercício, Séries e Repetições ou com a prescrição \"3 × 8–12\" ao lado do exercício.",
                     )
                     return@launch
                 }
@@ -92,6 +98,7 @@ class ImportarFichaViewModel(private val repositorio: TreinoRepositorio) : ViewM
                         TreinoRevisao(
                             nome = t.nome,
                             titulo = t.titulo,
+                            diasSemana = t.diasSemana,
                             itens = t.itens.map { item ->
                                 val r = CasamentoExercicio.sugerir(item.nome, ativos, catalogo.apelidos)
                                 ItemRevisao(item, r.tipo, r.exercicioId, r.musculoSugerido, r.equipamentoSugerido)
@@ -216,6 +223,7 @@ class ImportarFichaViewModel(private val repositorio: TreinoRepositorio) : ViewM
                         treinos = s.treinos.map { t ->
                             Treino(
                                 nome = nomeTreino(t),
+                                diasSemana = t.diasSemana,
                                 itens = t.itens.map { item ->
                                     ItemTreino(
                                         exercicioId = idDe(item),
@@ -269,7 +277,7 @@ class ImportarFichaViewModel(private val repositorio: TreinoRepositorio) : ViewM
 
         /** "A · Quadríceps & glúteos" quando o PDF traz um titulo curto; senao so a letra. */
         fun nomeTreino(t: TreinoRevisao): String =
-            t.titulo?.trim()?.takeIf { it.isNotEmpty() && it.length <= 30 }?.let { "${t.nome} · $it" } ?: t.nome
+            t.titulo?.trim()?.takeIf { it.isNotEmpty() && it.length <= 50 }?.let { "${t.nome} · $it" } ?: t.nome
 
         fun validar(s: ImportarFichaUi): String? {
             val semMusculo = s.treinos.flatMap { it.itens }.firstOrNull { it.tipo == Tipo.NOVO && it.musculo == null }

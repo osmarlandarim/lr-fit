@@ -48,6 +48,7 @@ import app.lrfit.android.R
 import app.lrfit.android.ui.auth.Mensagem
 import app.lrfit.android.ui.treino.TelaEscolherExercicio
 import app.lrfit.shared.domain.CasamentoExercicio.Tipo
+import app.lrfit.shared.domain.DiasSemana
 import app.lrfit.shared.domain.Equipamento
 import app.lrfit.shared.domain.Exercicio
 import app.lrfit.shared.treino.Catalogo
@@ -178,6 +179,16 @@ fun TelaImportarFicha(
                 treino.titulo?.let { titulo ->
                     item {
                         Text(titulo, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 16.dp))
+                    }
+                }
+                if (treino.diasSemana.isNotEmpty()) {
+                    item {
+                        Text(
+                            "Agenda: " + DiasSemana.resumo(treino.diasSemana),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
                     }
                 }
                 itemsIndexed(treino.itens) { i, item ->

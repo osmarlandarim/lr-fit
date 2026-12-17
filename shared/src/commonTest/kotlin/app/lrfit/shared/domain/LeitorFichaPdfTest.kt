@@ -84,4 +84,76 @@ class LeitorFichaPdfTest {
         val ficha = LeitorFichaPdf.ler(listOf(linha(1, 40 to "Apenas um texto qualquer")))
         assertTrue(ficha.treinos.isEmpty())
     }
+
+    @Test
+    fun `le fichas em cartoes, ignora o resumo repetido e usa o dia da semana`() {
+        val linhas = listOf(
+            linha(1, 20 to "ANA / FORÇA", 358 to "FICHA 1/2"),
+            linha(1, 20 to "Segunda-feira"),
+            linha(1, 20 to "Quadríceps · Costas · Panturrilhas"),
+            linha(1, 202 to "Agachamento livre"),
+            linha(1, 202 to "3 × 8–12 reps"),
+            linha(1, 202 to "Remada curvada com"),
+            linha(1, 202 to "barra"),
+            linha(1, 202 to "4 × 6–10 reps"),
+            linha(1, 20 to "Na sessão"),
+            linha(1, 20 to "Aqueça bem antes."),
+            linha(2, 20 to "Quarta opcional"),
+            linha(2, 20 to "Ombros · Abdômen / 20–30 min"),
+            linha(2, 202 to "Elevação lateral"),
+            linha(2, 202 to "2 × 15–20 reps"),
+            // Resumo da semana com os mesmos treinos (nomes um pouco diferentes).
+            linha(3, 20 to "Primeira metade da semana"),
+            linha(3, 26 to "Segunda-feira"),
+            linha(3, 26 to "Quadríceps, costas e panturrilhas"),
+            linha(3, 26 to "Agachamento livre", 347 to "3 × 8–12"),
+            linha(3, 26 to "Remada curvada", 347 to "4 × 6–10"),
+            linha(3, 20 to "Exemplo no supino de 3 × 8–12: mantenha a carga."),
+        )
+
+        val ficha = LeitorFichaPdf.ler(linhas)
+
+        assertEquals(listOf("A", "B"), ficha.treinos.map { it.nome })
+        assertEquals(listOf("Quadríceps, costas e panturrilhas", "Ombros e abdômen"), ficha.treinos.map { it.titulo })
+        assertEquals(listOf(setOf(1), emptySet()), ficha.treinos.map { it.diasSemana })
+        val (agachamento, remada) = ficha.treinos[0].itens
+        assertEquals(ItemImportado("Agachamento livre", 3, "8-12", null, null), agachamento)
+        assertEquals("Remada curvada com barra", remada.nome)
+        assertEquals(4, remada.series)
+        assertEquals("6-10", remada.repsAlvo)
+        assertEquals(1, ficha.treinos[1].itens.size)
+    }
+
+    @Test
+    fun `le fichas em lista com letra, dia, descanso e nome quebrado`() {
+        val linhas = listOf(
+            linha(1, 72 to "Treino A | Segunda-feira"),
+            linha(1, 72 to "Peitoral | Aproximadamente 45 minutos"),
+            linha(1, 127 to "Exercício", 264 to "Séries ×", 344 to "Descans"),
+            linha(1, 257 to "repetições", 364 to "o"),
+            linha(1, 77 to "Supino reto", 237 to "3 × 8–10", 343 to "90 s"),
+            linha(1, 72 to "Treino B | Terça-feira"),
+            linha(1, 72 to "Costas | Aproximadamente 50 minutos"),
+            linha(1, 77 to "Remada sentada na", 231 to "3 × 8–12", 336 to "2 min"),
+            linha(1, 77 to "Máquina"),
+            // O treino continua na outra pagina.
+            linha(2, 77 to "Avanço com halteres", 231 to "2 × 8–10 por perna", 336 to "75 s"),
+            linha(2, 72 to "Execução: sem impulso."),
+            linha(3, 72 to "Dia Modalidade Duração"),
+            linha(3, 72 to "Quarta Bicicleta leve 30 min"),
+        )
+
+        val ficha = LeitorFichaPdf.ler(linhas)
+
+        assertEquals(listOf("A", "B"), ficha.treinos.map { it.nome })
+        assertEquals(listOf("Peitoral", "Costas"), ficha.treinos.map { it.titulo })
+        assertEquals(listOf(setOf(1), setOf(2)), ficha.treinos.map { it.diasSemana })
+        assertEquals(ItemImportado("Supino reto", 3, "8-10", 90, null), ficha.treinos[0].itens.single())
+        val (remada, avanco) = ficha.treinos[1].itens
+        assertEquals("Remada sentada na Máquina", remada.nome)
+        assertEquals(120, remada.descansoS)
+        assertEquals("8-10/perna", avanco.repsAlvo)
+        assertEquals(75, avanco.descansoS)
+        assertEquals(2, ficha.treinos[1].itens.size)
+    }
 }

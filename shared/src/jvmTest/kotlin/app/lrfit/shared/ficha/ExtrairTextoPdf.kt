@@ -14,7 +14,8 @@ import kotlin.test.Test
 
 /**
  * Ferramenta de desenvolvimento: com LRFIT_PDF apontando para um PDF de ficha, le o PDF como o
- * app faz e grava o resultado em build/pdf-ficha.txt. Sem a variavel, nao faz nada
+ * app faz e grava o resultado em build/pdf-ficha.txt (e as linhas com a posicao de cada palavra
+ * em build/pdf-linhas.txt). Sem a variavel, nao faz nada
  * (o PDF real tem dados pessoais e nao entra no repositorio).
  */
 class ExtrairTextoPdf {
@@ -22,12 +23,15 @@ class ExtrairTextoPdf {
     fun extrair() {
         val caminho = System.getenv("LRFIT_PDF") ?: return
         val linhas = PDDocument.load(File(caminho)).use { LinhasPdfJvm().ler(it) }
+        File("build/pdf-linhas.txt").writeText(
+            linhas.joinToString("\n") { l -> "p${l.pagina}: " + l.palavras.joinToString(" ") { "${it.texto}@${it.x.toInt()}" } },
+        )
         val ficha = LeitorFichaPdf.ler(linhas)
         File("build/pdf-ficha.txt").writeText(
             buildString {
                 appendLine("Ficha: ${ficha.nome}")
                 for (t in ficha.treinos) {
-                    appendLine("== Treino ${t.nome} — ${t.titulo}")
+                    appendLine("== Treino ${t.nome} — ${t.titulo} — dias ${t.diasSemana}")
                     for (i in t.itens) appendLine("  ${i.nome} | ${i.series} | ${i.repsAlvo} | ${i.descansoS} | ${i.observacao}")
                 }
             },

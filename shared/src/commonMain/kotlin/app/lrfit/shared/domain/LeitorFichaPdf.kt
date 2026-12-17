@@ -21,6 +21,8 @@ data class TreinoImportado(
     /** Titulo da ficha no PDF, ex.: "Quadríceps & glúteos". */
     val titulo: String?,
     val itens: List<ItemImportado>,
+    /** Dias da semana do PDF (1 = segunda ... 7 = domingo); vazio se nao trouxer ou for opcional. */
+    val diasSemana: Set<Int> = emptySet(),
 )
 
 data class ItemImportado(
@@ -40,6 +42,7 @@ data class ItemImportado(
  * Procura o cabecalho "Exercício · Sér. · Reps · Pausa · Execução" e usa a posicao horizontal
  * de cada palavra para saber a coluna (nomes longos quebram em duas linhas misturados com a
  * coluna de execucao). "FICHA A" / "TREINO B" antes da tabela da a letra; sem isso, A, B, C...
+ * Sem tabela, tenta o formato de lista ("Leg press 45°  3 × 8–12"), em [LeitorListaPdf].
  */
 object LeitorFichaPdf {
 
@@ -48,7 +51,7 @@ object LeitorFichaPdf {
     /** Folga para palavras que comecam um pouco antes do titulo da coluna. */
     private const val FOLGA = 4f
 
-    private val marcaTreino = Regex("""^(?:\d+\s*/\s*)?(?:FICHA|TREINO)\s+([A-Za-z])$""", RegexOption.IGNORE_CASE)
+    internal val marcaTreino = Regex("""^(?:\d+\s*/\s*)?(?:FICHA|TREINO)\s+([A-Za-z])$""", RegexOption.IGNORE_CASE)
     private val ciclo = Regex("""\bCICLO\s+(\d+)\b""", RegexOption.IGNORE_CASE)
     private val numero = Regex("""\d+""")
 
@@ -128,6 +131,7 @@ object LeitorFichaPdf {
             }
         }
         fecharTabela()
+        if (treinos.isEmpty()) treinos += LeitorListaPdf.ler(linhas)
 
         val nome = linhas.firstNotNullOfOrNull { ciclo.find(it.texto) }?.let { "Ciclo ${it.groupValues[1]}" }
         return FichaImportada(nome, treinos)
@@ -171,5 +175,5 @@ object LeitorFichaPdf {
         return ItemImportado(nome, series, reps, descanso, observacao, superserie)
     }
 
-    private fun traco(texto: String) = texto.replace('–', '-').replace('—', '-')
+    internal fun traco(texto: String) = texto.replace('–', '-').replace('—', '-')
 }
