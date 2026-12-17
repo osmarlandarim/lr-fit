@@ -4,6 +4,7 @@ import android.app.Application
 import app.cash.sqldelight.driver.android.AndroidSqliteDriver
 import app.lrfit.android.descanso.CronometroTreino
 import app.lrfit.android.fotos.FotosAparelho
+import app.lrfit.android.lembrete.LembreteMedidasAparelho
 import app.lrfit.android.musica.ControleMusica
 import app.lrfit.android.relogio.PonteRelogio
 import app.lrfit.android.sync.SincronizacaoWorker
@@ -76,6 +77,9 @@ class LrFitApp : Application() {
 
     /** RF17 — Mini player da tela do treino (sessao de midia do app de musica). */
     val musica by lazy { ControleMusica(this) }
+
+    /** RF15 — Lembrete para registrar as medidas. */
+    val lembreteMedidas by lazy { LembreteMedidasAparelho(this) }
 
     /** LGPD — Exclusao da conta: apaga o que o aparelho guarda da pessoa. */
     suspend fun apagarDadosLocais(usuarioId: String) = withContext(Dispatchers.IO) {

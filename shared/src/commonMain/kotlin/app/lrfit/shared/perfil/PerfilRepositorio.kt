@@ -171,16 +171,22 @@ internal data class MedidaDto(
     @SerialName("gordura_pct") val gorduraPct: Double?,
     @SerialName("braco_cm") val bracoCm: Double?,
     @SerialName("peito_cm") val peitoCm: Double?,
+    @SerialName("pescoco_cm") val pescocoCm: Double? = null,
+    @SerialName("ombros_cm") val ombrosCm: Double? = null,
+    @SerialName("antebraco_cm") val antebracoCm: Double? = null,
     @SerialName("cintura_cm") val cinturaCm: Double?,
     @SerialName("quadril_cm") val quadrilCm: Double?,
     @SerialName("coxa_cm") val coxaCm: Double?,
     @SerialName("panturrilha_cm") val panturrilhaCm: Double?,
 ) {
-    fun dominio() = Medida(id, data, pesoKg, gorduraPct, bracoCm, peitoCm, cinturaCm, quadrilCm, coxaCm, panturrilhaCm)
+    fun dominio() = Medida(
+        id, data, pesoKg, gorduraPct, bracoCm, peitoCm, pescocoCm, ombrosCm, antebracoCm, cinturaCm, quadrilCm, coxaCm, panturrilhaCm,
+    )
 
     companion object {
         fun de(m: Medida, usuarioId: String) = MedidaDto(
-            m.id, usuarioId, m.data, m.pesoKg, m.gorduraPct, m.bracoCm, m.peitoCm, m.cinturaCm, m.quadrilCm, m.coxaCm, m.panturrilhaCm,
+            m.id, usuarioId, m.data, m.pesoKg, m.gorduraPct, m.bracoCm, m.peitoCm, m.pescocoCm, m.ombrosCm, m.antebracoCm,
+            m.cinturaCm, m.quadrilCm, m.coxaCm, m.panturrilhaCm,
         )
     }
 }

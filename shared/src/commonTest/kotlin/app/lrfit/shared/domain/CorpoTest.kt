@@ -4,6 +4,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.test.assertFalse
 
 class CorpoTest {
 
@@ -51,5 +53,34 @@ class CorpoTest {
         assertNotNull(Corpo.validar(Medida("x", hoje), hoje))
         assertNotNull(Corpo.validar(Medida("x", hoje, pesoKg = 10.0), hoje))
         assertNotNull(Corpo.validar(Medida("x", "2026-12-16", pesoKg = 80.0), hoje))
+    }
+
+    @Test
+    fun `comparacao do primeiro com o ultimo registro de cada medida`() {
+        val medidas = listOf(
+            Medida("2", "2026-12-01", bracoCm = 33.5, antebracoCm = 28.0),
+            Medida("1", "2026-10-01", bracoCm = 32.0, pescocoCm = 37.0),
+            Medida("3", "2026-11-01", pesoKg = 80.0),
+        )
+        assertEquals(("2026-10-01" to 32.0) to ("2026-12-01" to 33.5), Corpo.comparacao(medidas, CampoMedida.BRACO))
+        assertEquals(("2026-12-01" to 28.0) to ("2026-12-01" to 28.0), Corpo.comparacao(medidas, CampoMedida.ANTEBRACO))
+        assertNull(Corpo.comparacao(medidas, CampoMedida.OMBROS))
+        assertEquals("2026-12-01", Corpo.ultimaData(medidas))
+        assertNull(Corpo.ultimaData(listOf(Medida("x", "2026-12-20"))))
+    }
+
+    @Test
+    fun `lembrete de medidas vence depois das semanas escolhidas e pode ser adiado`() {
+        val hoje = 1000L
+        assertNull(LembreteMedidas.vencimento(990, 0, hoje))
+        assertFalse(LembreteMedidas.devido(900, 0, hoje, null))
+        assertEquals(1018L, LembreteMedidas.vencimento(990, 4, hoje))
+        assertFalse(LembreteMedidas.devido(990, 4, hoje, null))
+        assertTrue(LembreteMedidas.devido(972, 4, hoje, null))
+        // Sem nenhum registro, vence hoje.
+        assertTrue(LembreteMedidas.devido(null, 2, hoje, null))
+        // "Depois" esconde ate o dia escolhido.
+        assertFalse(LembreteMedidas.devido(972, 4, hoje, adiadoAte = 1002))
+        assertTrue(LembreteMedidas.devido(972, 4, hoje, adiadoAte = 999))
     }
 }

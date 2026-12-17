@@ -1,6 +1,18 @@
 package app.lrfit.android.ui.perfil
 
+import android.Manifest
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.Alignment
+import app.lrfit.shared.domain.LembreteMedidas
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -58,6 +70,9 @@ fun formatarVariacao(campo: CampoMedida, v: Double): String {
 fun TelaMedidas(
     medidas: List<Medida>,
     podeAlterar: Boolean,
+    /** RF15 — Lembrete para medir (semanas; 0 = desligado). */
+    lembreteSemanas: Int,
+    aoEscolherLembrete: (Int) -> Unit,
     aoRegistrar: () -> Unit,
     aoAbrir: (String) -> Unit,
     aoVoltar: () -> Unit,
@@ -70,7 +85,23 @@ fun TelaMedidas(
     val desde = periodo.desdeMillis()?.let { Instant.ofEpochMilli(it).atZone(Datas.zona).toLocalDate().toString() }
     val pontos = Corpo.serie(medidas, campo, desde)
     var escolhido by rememberSaveable(campo, periodo, pontos.size) { mutableStateOf(pontos.lastIndex.takeIf { it >= 0 }) }
+    var escolhendoLembrete by rememberSaveable { mutableStateOf(false) }
+    // A notificacao do lembrete precisa da permissao (Android 13+); sem ela, fica o cartao do Inicio.
+    val pedirNotificacao = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
+    if (escolhendoLembrete) {
+        DialogoLembrete(
+            atual = lembreteSemanas,
+            aoEscolher = { semanas ->
+                escolhendoLembrete = false
+                aoEscolherLembrete(semanas)
+                if (semanas > 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    pedirNotificacao.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            },
+            aoFechar = { escolhendoLembrete = false },
+        )
+    }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -95,6 +126,13 @@ fun TelaMedidas(
             contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            item {
+                ListItem(
+                    headlineContent = { Text("Lembrete para medir") },
+                    supportingContent = { Text(LembreteMedidas.rotulo(lembreteSemanas)) },
+                    modifier = Modifier.clickable { escolhendoLembrete = true },
+                )
+            }
             if (medidas.isEmpty()) {
                 item {
                     Text(
@@ -157,6 +195,34 @@ fun TelaMedidas(
             }
         }
     }
+}
+
+@Composable
+private fun DialogoLembrete(atual: Int, aoEscolher: (Int) -> Unit, aoFechar: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = aoFechar,
+        title = { Text("Lembrete para medir") },
+        text = {
+            Column {
+                Text(
+                    "O Início avisa quando chegar a hora de registrar de novo, contando do último registro, " +
+                        "e o celular mostra uma notificação às 9h desse dia.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+                LembreteMedidas.OPCOES.forEach { semanas ->
+                    Row(
+                        Modifier.fillMaxWidth().selectable(selected = semanas == atual, onClick = { aoEscolher(semanas) }).padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = semanas == atual, onClick = null)
+                        Text(LembreteMedidas.rotulo(semanas), modifier = Modifier.padding(start = 12.dp))
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = aoFechar) { Text("Fechar") } },
+    )
 }
 
 private fun rotulo(iso: String) = Datas.formatar(LocalDate.parse(iso), "dd/MM/yy")

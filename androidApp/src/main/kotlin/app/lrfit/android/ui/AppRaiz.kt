@@ -43,6 +43,7 @@ import app.lrfit.shared.relogio.ProtocoloRelogio
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import app.lrfit.android.ui.ficha.TelaEditarFicha
+import app.lrfit.android.ui.historico.Datas
 import app.lrfit.android.ui.historico.DialogoAjustarHorario
 import app.lrfit.android.ui.historico.DialogoExcluirSessao
 import app.lrfit.android.ui.historico.TelaCorrigirSeries
@@ -72,7 +73,10 @@ import app.lrfit.android.ui.treino.Rota
 import app.lrfit.android.ui.treino.TreinoViewModel
 import app.lrfit.android.ui.treino.aba
 import app.lrfit.shared.auth.EstadoSessao
+import app.lrfit.shared.domain.Corpo
 import app.lrfit.shared.domain.Evolucao
+import app.lrfit.shared.domain.LembreteMedidas
+import app.lrfit.android.ui.inicio.LembreteInicio
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -208,6 +212,33 @@ private fun Tela(rota: Rota, conta: EstadoSessao.Logado, vms: AppVms, escolhas: 
     var periodo by escolhas.periodo
     val irPara: (Rota) -> Unit = vms.treino::irPara
     val irParaInicio = { irPara(Rota.Inicio) }
+
+    // RF15 — Lembrete de medidas: reagenda quando as medidas ou a escolha mudam.
+    val lembrete = (contexto.applicationContext as LrFitApp).lembreteMedidas
+    val lembreteSemanas by lembrete.semanas.collectAsStateWithLifecycle()
+    val lembreteAdiado by lembrete.adiadoAte.collectAsStateWithLifecycle()
+    val ultimaMedida = perfil?.medidas?.let(Corpo::ultimaData)
+    LaunchedEffect(perfil != null, ultimaMedida, lembreteSemanas) {
+        if (perfil != null) lembrete.agendar(ultimaMedida)
+    }
+    val hoje = LocalDate.now()
+    val ultimaDia = ultimaMedida?.let { LocalDate.parse(it) }
+    val lembreteInicio = if (perfil != null && !perfil.offline &&
+        LembreteMedidas.devido(ultimaDia?.toEpochDay(), lembreteSemanas, hoje.toEpochDay(), lembreteAdiado)
+    ) {
+        LembreteInicio(
+            texto = ultimaDia?.let {
+                "Último registro em ${Datas.formatar(it, "dd/MM/yyyy")}, há ${hoje.toEpochDay() - it.toEpochDay()} dias."
+            } ?: "Registre seu peso e suas medidas para acompanhar a evolução.",
+            aoRegistrar = {
+                vms.perfil.limparErroAoSalvar()
+                irPara(Rota.RegistrarMedida(null, Rota.Inicio))
+            },
+            aoAdiar = { lembrete.adiar() },
+        )
+    } else {
+        null
+    }
     // RF01 — O PDF e lido no aparelho; depois abre a revisao, voltando para a tela de onde veio.
     val escolherPdf = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val catalogo = dados?.catalogo
@@ -253,6 +284,7 @@ private fun Tela(rota: Rota, conta: EstadoSessao.Logado, vms: AppVms, escolhas: 
         Rota.Inicio -> TelaInicio(
             subtitulo = perfil?.perfil?.nome?.trim()?.takeIf { it.isNotEmpty() }?.let { "Olá, ${it.substringBefore(' ')}" },
             estado = treinoUi,
+            lembreteMedidas = lembreteInicio,
             iniciando = sessaoUi.iniciando,
             erroAoIniciar = sessaoUi.erro.takeIf { sessaoUi.sessaoId == null },
             acoes = AcoesInicio(
@@ -432,6 +464,8 @@ private fun Tela(rota: Rota, conta: EstadoSessao.Logado, vms: AppVms, escolhas: 
         is Rota.Medidas -> if (perfil == null) Carregando() else TelaMedidas(
             medidas = perfil.medidas,
             podeAlterar = !perfil.offline,
+            lembreteSemanas = lembreteSemanas,
+            aoEscolherLembrete = { lembrete.escolher(it, ultimaMedida) },
             aoRegistrar = {
                 vms.perfil.limparErroAoSalvar()
                 irPara(Rota.RegistrarMedida(null, rota))

@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -94,13 +95,13 @@ fun TelaRegistrarMedida(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            listOf(CampoMedida.BRACO to CampoMedida.PEITO, CampoMedida.CINTURA to CampoMedida.QUADRIL, CampoMedida.COXA to CampoMedida.PANTURRILHA)
-                .forEach { (a, b) ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        CampoDe(a, textos, aoMudar, Modifier.weight(1f))
-                        CampoDe(b, textos, aoMudar, Modifier.weight(1f))
-                    }
+            // Do pescoco a panturrilha, dois por linha.
+            CampoMedida.entries.filter { it.unidade == "cm" }.chunked(2).forEach { par ->
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    par.forEach { CampoDe(it, textos, aoMudar, Modifier.weight(1f)) }
+                    if (par.size == 1) Spacer(Modifier.weight(1f))
                 }
+            }
             Button(onClick = { aoSalvar(montar()) }, enabled = !salvando, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
                 Text("Salvar")
             }

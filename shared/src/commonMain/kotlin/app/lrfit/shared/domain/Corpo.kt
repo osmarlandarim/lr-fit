@@ -39,6 +39,9 @@ data class Medida(
     val gorduraPct: Double? = null,
     val bracoCm: Double? = null,
     val peitoCm: Double? = null,
+    val pescocoCm: Double? = null,
+    val ombrosCm: Double? = null,
+    val antebracoCm: Double? = null,
     val cinturaCm: Double? = null,
     val quadrilCm: Double? = null,
     val coxaCm: Double? = null,
@@ -51,8 +54,11 @@ data class Medida(
 enum class CampoMedida(val rotulo: String, val unidade: String, val minimo: Double, val maximo: Double) {
     PESO("Peso", "kg", 20.0, 400.0),
     GORDURA("Gordura corporal", "%", 2.0, 70.0),
-    BRACO("Braço", "cm", 5.0, 300.0),
+    PESCOCO("Pescoço", "cm", 5.0, 300.0),
+    OMBROS("Ombros", "cm", 5.0, 300.0),
     PEITO("Peito", "cm", 5.0, 300.0),
+    BRACO("Braço", "cm", 5.0, 300.0),
+    ANTEBRACO("Antebraço", "cm", 5.0, 300.0),
     CINTURA("Cintura", "cm", 5.0, 300.0),
     QUADRIL("Quadril", "cm", 5.0, 300.0),
     COXA("Coxa", "cm", 5.0, 300.0),
@@ -61,8 +67,11 @@ enum class CampoMedida(val rotulo: String, val unidade: String, val minimo: Doub
     fun valor(m: Medida): Double? = when (this) {
         PESO -> m.pesoKg
         GORDURA -> m.gorduraPct
-        BRACO -> m.bracoCm
+        PESCOCO -> m.pescocoCm
+        OMBROS -> m.ombrosCm
         PEITO -> m.peitoCm
+        BRACO -> m.bracoCm
+        ANTEBRACO -> m.antebracoCm
         CINTURA -> m.cinturaCm
         QUADRIL -> m.quadrilCm
         COXA -> m.coxaCm
@@ -72,8 +81,11 @@ enum class CampoMedida(val rotulo: String, val unidade: String, val minimo: Doub
     fun com(m: Medida, v: Double?): Medida = when (this) {
         PESO -> m.copy(pesoKg = v)
         GORDURA -> m.copy(gorduraPct = v)
-        BRACO -> m.copy(bracoCm = v)
+        PESCOCO -> m.copy(pescocoCm = v)
+        OMBROS -> m.copy(ombrosCm = v)
         PEITO -> m.copy(peitoCm = v)
+        BRACO -> m.copy(bracoCm = v)
+        ANTEBRACO -> m.copy(antebracoCm = v)
         CINTURA -> m.copy(cinturaCm = v)
         QUADRIL -> m.copy(quadrilCm = v)
         COXA -> m.copy(coxaCm = v)
@@ -143,6 +155,15 @@ object Corpo {
             .filter { desde == null || it.data >= desde }
             .mapNotNull { m -> campo.valor(m)?.let { m.data to it } }
 
+    /** Primeiro e ultimo registro do [campo] (data, valor); nulo sem registro. Com um so, os dois sao iguais. */
+    fun comparacao(medidas: List<Medida>, campo: CampoMedida): Pair<Pair<String, Double>, Pair<String, Double>>? {
+        val pontos = serie(medidas, campo)
+        return if (pontos.isEmpty()) null else pontos.first() to pontos.last()
+    }
+
+    /** Data do registro mais recente (qualquer campo), ou nulo. */
+    fun ultimaData(medidas: List<Medida>): String? = medidas.filter { !it.vazia }.maxOfOrNull { it.data }
+
     /** Mensagem de erro do perfil, ou nulo se valido. */
     fun validar(p: Perfil, hoje: String): String? {
         if (p.nome != null && p.nome.length > 80) return "Nome muito longo."
@@ -169,5 +190,30 @@ object Corpo {
             }
         }
         return null
+    }
+}
+
+/**
+ * RF15 — Lembrete para registrar as medidas a cada [semanas] semanas (0 = desligado).
+ * Dias contados em epoch day (dias desde 1970-01-01).
+ */
+object LembreteMedidas {
+    /** Opcoes oferecidas na tela, em semanas; 0 = desligado. */
+    val OPCOES = listOf(0, 2, 4, 8)
+
+    /** Dia em que o lembrete vence; sem nenhum registro, vence hoje. Nulo se desligado. */
+    fun vencimento(ultimoRegistro: Long?, semanas: Int, hoje: Long): Long? =
+        if (semanas <= 0) null else ultimoRegistro?.plus(semanas * 7L) ?: hoje
+
+    /** O Inicio mostra o lembrete: venceu e nao foi adiado para depois de hoje. */
+    fun devido(ultimoRegistro: Long?, semanas: Int, hoje: Long, adiadoAte: Long?): Boolean {
+        val vence = vencimento(ultimoRegistro, semanas, hoje) ?: return false
+        return vence <= hoje && (adiadoAte == null || adiadoAte < hoje)
+    }
+
+    fun rotulo(semanas: Int): String = when (semanas) {
+        0 -> "Desligado"
+        1 -> "Toda semana"
+        else -> "A cada $semanas semanas"
     }
 }

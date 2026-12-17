@@ -159,6 +159,7 @@ private fun VisaoGeral(dados: DadosTreino, medidas: List<Medida>, perfil: Perfil
                 )
             }
             item { PesoCorporal(medidas, aoAbrirMedidas) }
+            item { MedidasCorporais(medidas, aoAbrirMedidas) }
             return@LazyColumn
         }
         item { Text("Este mês", style = MaterialTheme.typography.titleLarge) }
@@ -191,6 +192,7 @@ private fun VisaoGeral(dados: DadosTreino, medidas: List<Medida>, perfil: Perfil
             )
         }
         item { PesoCorporal(medidas, aoAbrirMedidas) }
+            item { MedidasCorporais(medidas, aoAbrirMedidas) }
 
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -416,6 +418,63 @@ private fun LinhaRecorde(rotulo: String, valor: String, marca: Evolucao.Marca, a
         Column(horizontalAlignment = Alignment.End) {
             Text(Formatos.cargaReps(marca.pesoKg, marca.reps), style = MaterialTheme.typography.bodyMedium)
             Text(Datas.formatar(marca.dataMillis, "dd/MM/yyyy"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/**
+ * RF15 — Cada medida em cm do primeiro registro ao ultimo ("Braço 32 → 33,5 cm (+1,5 cm)").
+ * Some quando nao ha nenhuma medida alem do peso e da gordura.
+ */
+@Composable
+private fun MedidasCorporais(medidas: List<Medida>, aoAbrirMedidas: () -> Unit) {
+    val linhas = CampoMedida.entries.filter { it != CampoMedida.PESO }.mapNotNull { c -> Corpo.comparacao(medidas, c)?.let { c to it } }
+    if (linhas.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Medidas", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            TextButton(onClick = aoAbrirMedidas) { Text("Ver tudo") }
+        }
+        Card(onClick = aoAbrirMedidas, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                for ((campo, par) in linhas) {
+                    val (primeiro, ultimo) = par
+                    val mudou = primeiro.first != ultimo.first
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(campo.rotulo, style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                if (mudou) {
+                                    Datas.formatar(LocalDate.parse(primeiro.first), "dd/MM/yy") + " → " +
+                                        Datas.formatar(LocalDate.parse(ultimo.first), "dd/MM/yy")
+                                } else {
+                                    Datas.formatar(LocalDate.parse(ultimo.first), "dd/MM/yy")
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                if (mudou) Formatos.numero(primeiro.second) + " → " + formatarMedida(campo, ultimo.second) else formatarMedida(campo, ultimo.second),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                            if (mudou) {
+                                Text(
+                                    formatarVariacao(campo, ultimo.second - primeiro.second),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+                Text(
+                    "Do primeiro registro ao último. Registre em Perfil › Medidas.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }

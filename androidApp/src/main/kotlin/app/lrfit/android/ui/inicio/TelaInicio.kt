@@ -57,6 +57,9 @@ class AcoesInicio(
     val aoTreinoFuncional: () -> Unit,
 )
 
+/** RF15 — Cartao "Hora de registrar suas medidas" (lembrete vencido). */
+class LembreteInicio(val texto: String, val aoRegistrar: () -> Unit, val aoAdiar: () -> Unit)
+
 /** Inicio do app logado: treino de hoje, demais treinos da ficha e treino em andamento. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -64,6 +67,7 @@ fun TelaInicio(
     /** Saudacao com o nome, quando informado no perfil. */
     subtitulo: String?,
     estado: TreinoUiState,
+    lembreteMedidas: LembreteInicio?,
     iniciando: Boolean,
     erroAoIniciar: String?,
     acoes: AcoesInicio,
@@ -94,13 +98,13 @@ fun TelaInicio(
                 Mensagem(estado.erro ?: "Não foi possível carregar.", erro = true)
                 Button(onClick = acoes.aoRecarregar) { Text("Tentar de novo") }
             }
-            else -> Conteudo(dados, estado.pendentes, iniciando, erroAoIniciar ?: estado.erro, acoes, Modifier.padding(padding))
+            else -> Conteudo(dados, estado.pendentes, lembreteMedidas, iniciando, erroAoIniciar ?: estado.erro, acoes, Modifier.padding(padding))
         }
     }
 }
 
 @Composable
-private fun Conteudo(dados: DadosTreino, pendentes: Long, iniciando: Boolean, erro: String?, acoes: AcoesInicio, modifier: Modifier) {
+private fun Conteudo(dados: DadosTreino, pendentes: Long, lembrete: LembreteInicio?, iniciando: Boolean, erro: String?, acoes: AcoesInicio, modifier: Modifier) {
     val ficha = dados.ficha
     val sugestao = dados.treinoDoDia
     val aberta = dados.sessaoAberta
@@ -127,6 +131,8 @@ private fun Conteudo(dados: DadosTreino, pendentes: Long, iniciando: Boolean, er
                 }
             }
         }
+
+        if (lembrete != null && aberta == null) item { CartaoLembreteMedidas(lembrete) }
 
         if (ficha == null) {
             if (aberta == null) item { CartaoTipoDoDia(acoes) }
@@ -312,3 +318,17 @@ private fun AvisoSincronizacao(dados: DadosTreino, pendentes: Long, aoRecarregar
 private val ptBr = Locale.forLanguageTag("pt-BR")
 private fun hora(millis: Long) = DateTimeFormatter.ofPattern("HH:mm", ptBr).format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()))
 private fun data(millis: Long) = DateTimeFormatter.ofPattern("dd/MM", ptBr).format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()))
+
+@Composable
+private fun CartaoLembreteMedidas(l: LembreteInicio) {
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Hora de registrar suas medidas", style = MaterialTheme.typography.titleMedium)
+            Text(l.texto, style = MaterialTheme.typography.bodyMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = l.aoRegistrar) { Text("Registrar") }
+                TextButton(onClick = l.aoAdiar) { Text("Depois") }
+            }
+        }
+    }
+}
