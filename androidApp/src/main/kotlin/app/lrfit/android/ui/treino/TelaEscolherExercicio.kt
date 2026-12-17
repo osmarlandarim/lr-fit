@@ -57,6 +57,8 @@ fun TelaEscolherExercicio(
     detalhe: (Exercicio) -> String? = { null },
     /** Quando informado, mostra "Criar exercício" com o texto buscado e o músculo filtrado. */
     aoCriar: ((busca: String, musculo: String?) -> Unit)? = null,
+    /** Conteudo extra logo abaixo da busca e dos filtros (ex.: "Incluir também na ficha"). */
+    cabecalho: (@Composable () -> Unit)? = null,
 ) {
     BackHandler(onBack = aoVoltar)
     var busca by rememberSaveable { mutableStateOf("") }
@@ -131,6 +133,7 @@ fun TelaEscolherExercicio(
                     }
                 }
             }
+            cabecalho?.invoke()
             if (filtrados.isEmpty()) {
                 Text(
                     "Nenhum exercício encontrado.",

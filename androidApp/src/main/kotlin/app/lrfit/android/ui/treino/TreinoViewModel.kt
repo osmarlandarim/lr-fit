@@ -171,6 +171,11 @@ class TreinoViewModel(private val repositorio: TreinoRepositorio) : ViewModel() 
         s.copy(dados = dados.copy(catalogo = catalogo))
     }
 
+    /** Ficha salva fora do editor (exercicio incluido durante o treino): Inicio e relogio ja veem. */
+    fun trocarFicha(ficha: app.lrfit.shared.domain.Ficha) = _ui.update { s ->
+        s.copy(dados = s.dados?.copy(ficha = ficha))
+    }
+
     /** Exercicio apagado (nunca usado) sai do catalogo em memoria. */
     fun removerDoCatalogo(id: String) = _ui.update { s ->
         val dados = s.dados ?: return@update s

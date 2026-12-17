@@ -67,6 +67,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Checkbox
+import androidx.compose.ui.semantics.Role
+import app.lrfit.shared.domain.Ficha
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -95,7 +99,14 @@ import kotlinx.coroutines.delay
 /** RF04 / RF05 / RF06 — Tela do treino em andamento. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TelaSessao(ui: SessaoUi, dados: DadosTreino, vm: SessaoViewModel, aoSair: () -> Unit) {
+fun TelaSessao(
+    ui: SessaoUi,
+    dados: DadosTreino,
+    vm: SessaoViewModel,
+    aoSair: () -> Unit,
+    /** Ficha salva com um exercicio incluido durante o treino. */
+    aoMudarFicha: (Ficha) -> Unit = {},
+) {
     val trocando = ui.trocando
     if (trocando != null) {
         val exercicio = ui.exercicios[trocando]
@@ -127,13 +138,25 @@ fun TelaSessao(ui: SessaoUi, dados: DadosTreino, vm: SessaoViewModel, aoSair: ()
 
     if (ui.incluindo) {
         val presentes = ui.exercicios.map { it.executadoId }.toSet()
+        val daFicha = vm.podeIncluirNaFicha()
+        var naFicha by rememberSaveable { mutableStateOf(false) }
         TelaEscolherExercicio(
             titulo = "Incluir exercício",
             subtitulo = ui.treinoNome,
             exercicios = dados.catalogo.exercicios.values.filter { !it.arquivado && it.id !in presentes }.sortedBy { it.nome.lowercase() },
             catalogo = dados.catalogo,
-            aoEscolher = { vm.incluirExercicio(it.id) },
+            aoEscolher = { vm.incluirExercicio(it.id, naFicha = daFicha && naFicha && !dados.offline, aoSalvarFicha = aoMudarFicha) },
             aoVoltar = { vm.abrirInclusao(false) },
+            cabecalho = if (!daFicha) null else {
+                {
+                    OpcaoIncluirNaFicha(
+                        marcado = naFicha && !dados.offline,
+                        ativo = !dados.offline,
+                        treinoNome = ui.treinoNome,
+                        aoMudar = { naFicha = it },
+                    )
+                }
+            },
             detalhe = { e -> vm.ultimaCarga(e.id)?.series?.firstOrNull()?.let { "Última: " + Formatos.serie(it) } },
         )
         return
@@ -243,6 +266,14 @@ fun TelaSessao(ui: SessaoUi, dados: DadosTreino, vm: SessaoViewModel, aoSair: ()
         ) {
             if (ui.erro != null) {
                 item { Mensagem(ui.erro, erro = true) }
+            }
+            ui.avisoFicha?.let { aviso ->
+                item {
+                    Column {
+                        Mensagem(aviso, erro = ui.avisoFichaErro)
+                        TextButton(onClick = vm::fecharAvisoFicha, modifier = Modifier.align(Alignment.End)) { Text("OK") }
+                    }
+                }
             }
             if (opcoesDeBase.isNotEmpty() && ui.exercicios.any { e -> e.series.any { !it.feita } }) {
                 item { LinhaBase(ui, dados, aoTrocar = { escolhendoBase = true }) }
@@ -675,6 +706,27 @@ private fun OpcaoBase(titulo: String, detalhe: String, escolhida: Boolean, aoEsc
         Column(Modifier.weight(1f)) {
             Text(titulo, style = MaterialTheme.typography.bodyLarge)
             Text(detalhe, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** Na tela de incluir exercicio: leva o exercicio tambem para o treino na ficha (desmarcado). */
+@Composable
+private fun OpcaoIncluirNaFicha(marcado: Boolean, ativo: Boolean, treinoNome: String, aoMudar: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth()
+            .toggleable(value = marcado, enabled = ativo, role = Role.Checkbox, onValueChange = aoMudar)
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(checked = marcado, onCheckedChange = null, enabled = ativo)
+        Column(Modifier.padding(start = 12.dp)) {
+            Text("Incluir também na ficha", style = MaterialTheme.typography.bodyLarge)
+            Text(
+                if (ativo) "Fica no fim de $treinoNome nos próximos treinos." else "Precisa de internet. Sem ela, vale só para hoje.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

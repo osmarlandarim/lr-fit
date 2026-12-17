@@ -18,7 +18,9 @@ import app.lrfit.shared.domain.Circuito
 import app.lrfit.shared.domain.ConfigCircuito
 import app.lrfit.shared.domain.Funcional
 import app.lrfit.shared.domain.TipoMedida
+import app.lrfit.shared.domain.Ficha
 import app.lrfit.shared.domain.ItemTreino
+import app.lrfit.shared.domain.comExercicio
 import app.lrfit.shared.treino.Catalogo
 import app.lrfit.shared.domain.Serie
 import app.lrfit.shared.domain.Sessao
@@ -101,6 +103,9 @@ data class SessaoUi(
     val trocando: Int? = null,
     /** Escolhendo um exercicio para incluir no treino em andamento. */
     val incluindo: Boolean = false,
+    /** Aviso depois de incluir tambem na ficha (ou de nao conseguir). */
+    val avisoFicha: String? = null,
+    val avisoFichaErro: Boolean = false,
     val iniciando: Boolean = false,
     val finalizando: Boolean = false,
     val erro: String? = null,
@@ -627,7 +632,7 @@ class SessaoViewModel(
     fun abrirInclusao(abrir: Boolean) = _ui.update { it.copy(incluindo = abrir) }
 
     /** Entra no fim da lista, com as series e repeticoes da ultima vez em que foi feito. */
-    fun incluirExercicio(exercicioId: String) {
+    fun incluirExercicio(exercicioId: String, naFicha: Boolean = false, aoSalvarFicha: (Ficha) -> Unit = {}) {
         val doHistorico = Sugestao.itemPeloHistorico(exercicioId, dados.historico)
         // Nunca feito: cardio e uma serie so, e o funcional por tempo nao usa o 10-12 de repeticoes.
         val semHistorico = UltimaCarga.buscar(dados.historico, exercicioId) == null
@@ -638,7 +643,40 @@ class SessaoViewModel(
             else -> doHistorico
         }
         _ui.update { it.copy(exercicios = it.exercicios + montar(item, exercicioId), incluindo = false, erro = null) }
+        if (naFicha) incluirNaFicha(item, aoSalvarFicha)
     }
+
+    /** O treino em andamento veio de um treino da ficha (so ai da para incluir na ficha). */
+    fun podeIncluirNaFicha(): Boolean {
+        val treinoId = _ui.value.treinoId ?: return false
+        return dados.ficha?.treinos?.any { it.id == treinoId } == true
+    }
+
+    /**
+     * Leva o exercicio incluido para o fim do treino na ficha, com a prescricao com que entrou
+     * hoje. Se falhar (sem internet), o exercicio continua no treino de hoje.
+     */
+    private fun incluirNaFicha(item: ItemTreino, aoSalvarFicha: (Ficha) -> Unit) {
+        val treinoId = _ui.value.treinoId ?: return
+        val treinoNome = _ui.value.treinoNome
+        val nova = dados.ficha?.comExercicio(treinoId, item) ?: return
+        viewModelScope.launch {
+            try {
+                val salva = repositorio.salvarFicha(nova)
+                dados = dados.copy(ficha = salva)
+                aoSalvarFicha(salva)
+                _ui.update { it.copy(avisoFicha = "Incluído também na ficha ($treinoNome).", avisoFichaErro = false) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _ui.update {
+                    it.copy(avisoFicha = "Não deu para incluir na ficha: " + mensagemErro(e) + " O exercício continua no treino de hoje.", avisoFichaErro = true)
+                }
+            }
+        }
+    }
+
+    fun fecharAvisoFicha() = _ui.update { it.copy(avisoFicha = null) }
 
     // --- RF06: treino anterior como base ------------------------------------------------
 

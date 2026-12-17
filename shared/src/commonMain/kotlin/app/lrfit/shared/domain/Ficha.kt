@@ -32,6 +32,16 @@ data class Treino(
     val tipoDiaId: String? = null,
 )
 
+/**
+ * Ficha com [item] no fim do treino [treinoId] (exercicio incluido durante o treino e levado
+ * para a ficha). Nulo se o treino nao estiver na ficha ou ja tiver esse exercicio.
+ */
+fun Ficha.comExercicio(treinoId: String, item: ItemTreino): Ficha? {
+    val treino = treinos.firstOrNull { it.id == treinoId } ?: return null
+    if (treino.itens.any { it.exercicioId == item.exercicioId }) return null
+    return copy(treinos = treinos.map { if (it.id == treinoId) it.copy(itens = it.itens + item) else it })
+}
+
 /** Um exercicio prescrito dentro de um treino. */
 @Serializable
 data class ItemTreino(
