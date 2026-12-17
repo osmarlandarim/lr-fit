@@ -83,6 +83,7 @@ fun TelaMedidas(
 ) {
     BackHandler(onBack = aoVoltar)
     val campos = CampoMedida.entries.filter { c -> medidas.any { c.valor(it) != null } }
+    val doisLados = CampoMedida.usaDoisLados(medidas)
     var campoNome by rememberSaveable { mutableStateOf(CampoMedida.PESO.name) }
     val campo = CampoMedida.valueOf(campoNome).takeIf { it in campos } ?: campos.firstOrNull() ?: CampoMedida.PESO
     var periodo by rememberSaveable { mutableStateOf(Periodo.TUDO) }
@@ -155,7 +156,7 @@ fun TelaMedidas(
             }
             item {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    campos.forEach { c -> FilterChip(selected = c == campo, onClick = { campoNome = c.name }, label = { Text(c.rotulo) }) }
+                    campos.forEach { c -> FilterChip(selected = c == campo, onClick = { campoNome = c.name }, label = { Text(c.rotulo(doisLados)) }) }
                 }
             }
             item {
@@ -166,7 +167,7 @@ fun TelaMedidas(
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (pontos.isEmpty()) {
-                        Text("Nenhum registro de ${campo.rotulo.lowercase()} no período.", modifier = Modifier.padding(vertical = 24.dp))
+                        Text("Nenhum registro de ${campo.rotulo(doisLados).lowercase()} no período.", modifier = Modifier.padding(vertical = 24.dp))
                     } else {
                         val p = escolhido?.let { pontos.getOrNull(it) }
                         Text(p?.let { formatarMedida(campo, it.second) } ?: "", style = MaterialTheme.typography.headlineSmall)
@@ -185,7 +186,7 @@ fun TelaMedidas(
                             formatarY = { Formatos.numero(Math.round(it * 10) / 10.0) },
                             selecionado = escolhido,
                             aoSelecionar = { escolhido = it },
-                            descricao = "${campo.rotulo}: " + pontos.joinToString { "${rotulo(it.first)} ${formatarMedida(campo, it.second)}" },
+                            descricao = "${campo.rotulo(doisLados)}: " + pontos.joinToString { "${rotulo(it.first)} ${formatarMedida(campo, it.second)}" },
                         )
                     }
                 }
@@ -196,7 +197,7 @@ fun TelaMedidas(
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(Datas.formatar(LocalDate.parse(m.data), "EEE, dd/MM/yyyy"), style = MaterialTheme.typography.titleSmall)
                         Text(
-                            CampoMedida.entries.mapNotNull { c -> c.valor(m)?.let { "${c.rotulo} ${formatarMedida(c, it)}" } }.joinToString(" · "),
+                            CampoMedida.entries.mapNotNull { c -> c.valor(m)?.let { "${c.rotulo(doisLados)} ${formatarMedida(c, it)}" } }.joinToString(" · "),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

@@ -169,6 +169,7 @@ class SupabasePerfilRemoto(private val supabase: SupabaseClient) : PerfilRemoto 
             "id", "usuario_id", "data", "peso_kg", "gordura_pct", "braco_cm", "peito_cm",
             "pescoco_cm", "ombros_cm", "antebraco_cm",
             "cintura_cm", "quadril_cm", "coxa_cm", "panturrilha_cm",
+            "braco_esq_cm", "antebraco_esq_cm", "coxa_esq_cm", "panturrilha_esq_cm",
         )
         val COLUNAS_FOTO = listOf("id", "data", "angulo", "arquivo_path")
     }
@@ -216,15 +217,21 @@ internal data class MedidaDto(
     @SerialName("quadril_cm") val quadrilCm: Double?,
     @SerialName("coxa_cm") val coxaCm: Double?,
     @SerialName("panturrilha_cm") val panturrilhaCm: Double?,
+    @SerialName("braco_esq_cm") val bracoEsqCm: Double? = null,
+    @SerialName("antebraco_esq_cm") val antebracoEsqCm: Double? = null,
+    @SerialName("coxa_esq_cm") val coxaEsqCm: Double? = null,
+    @SerialName("panturrilha_esq_cm") val panturrilhaEsqCm: Double? = null,
 ) {
     fun dominio() = Medida(
         id, data, pesoKg, gorduraPct, bracoCm, peitoCm, pescocoCm, ombrosCm, antebracoCm, cinturaCm, quadrilCm, coxaCm, panturrilhaCm,
+        bracoEsqCm, antebracoEsqCm, coxaEsqCm, panturrilhaEsqCm,
     )
 
     companion object {
         fun de(m: Medida, usuarioId: String) = MedidaDto(
             m.id, usuarioId, m.data, m.pesoKg, m.gorduraPct, m.bracoCm, m.peitoCm, m.pescocoCm, m.ombrosCm, m.antebracoCm,
             m.cinturaCm, m.quadrilCm, m.coxaCm, m.panturrilhaCm,
+            m.bracoEsqCm, m.antebracoEsqCm, m.coxaEsqCm, m.panturrilhaEsqCm,
         )
     }
 }

@@ -121,7 +121,7 @@ fun TelaEvolucao(
             TopAppBar(
                 title = { Text(exercicioId?.let { dados.catalogo.nomeExercicio(it) } ?: "Evolução") },
                 actions = {
-                    if (exercicioId == null) TextButton(onClick = { relatorio = true }) { Text("Relatório PDF") }
+                    if (exercicioId == null) TextButton(onClick = { relatorio = true }) { Text("Relatório") }
                 },
                 navigationIcon = {
                     if (mostrarVoltar) {
@@ -438,6 +438,7 @@ private fun LinhaRecorde(rotulo: String, valor: String, marca: Evolucao.Marca, a
 private fun MedidasCorporais(medidas: List<Medida>, aoAbrirMedidas: () -> Unit) {
     val linhas = CampoMedida.entries.filter { it != CampoMedida.PESO }.mapNotNull { c -> Corpo.comparacao(medidas, c)?.let { c to it } }
     if (linhas.isEmpty()) return
+    val doisLados = CampoMedida.usaDoisLados(medidas)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Medidas", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
@@ -450,7 +451,7 @@ private fun MedidasCorporais(medidas: List<Medida>, aoAbrirMedidas: () -> Unit) 
                     val mudou = primeiro.first != ultimo.first
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(campo.rotulo, style = MaterialTheme.typography.bodyLarge)
+                            Text(campo.rotulo(doisLados), style = MaterialTheme.typography.bodyLarge)
                             Text(
                                 if (mudou) {
                                     Datas.formatar(LocalDate.parse(primeiro.first), "dd/MM/yy") + " → " +

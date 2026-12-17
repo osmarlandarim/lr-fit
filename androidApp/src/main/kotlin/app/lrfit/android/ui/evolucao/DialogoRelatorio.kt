@@ -73,6 +73,7 @@ fun DialogoRelatorio(
     var deTexto by rememberSaveable { mutableStateOf(hoje.withDayOfMonth(1).toString()) }
     var ateTexto by rememberSaveable { mutableStateOf(hoje.toString()) }
     var comFotos by rememberSaveable { mutableStateOf(false) }
+    var comoImagem by rememberSaveable { mutableStateOf(false) }
     var gerando by rememberSaveable { mutableStateOf(false) }
     var erro by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -115,7 +116,12 @@ fun DialogoRelatorio(
                 val arquivo = withContext(Dispatchers.IO) {
                     RelatorioPdf.gerar(contexto, relatorio, nome, pesos, fotosPdf, dados.catalogo::nomeExercicio)
                 }
-                RelatorioPdf.compartilhar(contexto, arquivo)
+                if (comoImagem) {
+                    val imagens = withContext(Dispatchers.IO) { RelatorioPdf.imagens(contexto, arquivo) }
+                    RelatorioPdf.compartilharImagens(contexto, imagens)
+                } else {
+                    RelatorioPdf.compartilhar(contexto, arquivo)
+                }
                 aoFechar()
             } catch (e: CancellationException) {
                 throw e
@@ -129,7 +135,7 @@ fun DialogoRelatorio(
 
     AlertDialog(
         onDismissRequest = { if (!gerando) aoFechar() },
-        title = { Text("Relatório em PDF") },
+        title = { Text("Relatório de evolução") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
@@ -165,6 +171,18 @@ fun DialogoRelatorio(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                }
+                Text("Enviar como", style = MaterialTheme.typography.labelLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = !comoImagem, onClick = { comoImagem = false }, label = { Text("PDF") })
+                    FilterChip(selected = comoImagem, onClick = { comoImagem = true }, label = { Text("Imagem") })
+                }
+                if (comoImagem) {
+                    Text(
+                        "Uma imagem por página, para abrir direto na conversa.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 erro?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             }

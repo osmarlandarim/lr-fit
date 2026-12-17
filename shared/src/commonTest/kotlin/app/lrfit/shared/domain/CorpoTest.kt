@@ -109,4 +109,20 @@ class CorpoTest {
         assertEquals("f2", Comparacao.foto(fotos, "2026-12-01", AnguloFoto.LADO)?.id)
         assertNull(Comparacao.foto(fotos, "2026-12-01", AnguloFoto.FRENTE))
     }
+
+    @Test
+    fun `medidas dos dois lados`() {
+        assertEquals(CampoMedida.BRACO_ESQ, CampoMedida.BRACO.esquerdo)
+        assertTrue(CampoMedida.COXA_ESQ.ladoEsquerdo)
+        assertFalse(CampoMedida.CINTURA.ladoEsquerdo)
+        assertEquals("Braço dir.", CampoMedida.BRACO.rotulo(doisLados = true))
+        assertEquals("Cintura", CampoMedida.CINTURA.rotulo(doisLados = true))
+        assertEquals("Braço", CampoMedida.BRACO.rotulo(doisLados = false))
+        val ms = listOf(Medida("1", "2026-12-01", bracoCm = 33.0), Medida("2", "2026-12-15", bracoCm = 33.5, bracoEsqCm = 33.0))
+        assertFalse(CampoMedida.usaDoisLados(ms.take(1)))
+        assertTrue(CampoMedida.usaDoisLados(ms))
+        val l = Comparacao.linhas(ms, "2026-12-01", "2026-12-15").map { it.campo }
+        assertEquals(listOf(CampoMedida.BRACO, CampoMedida.BRACO_ESQ), l)
+        assertEquals(33.0, CampoMedida.PANTURRILHA_ESQ.com(Medida("x", "2026-12-01"), 33.0).panturrilhaEsqCm)
+    }
 }

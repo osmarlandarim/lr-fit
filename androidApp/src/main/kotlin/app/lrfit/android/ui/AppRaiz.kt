@@ -56,6 +56,7 @@ import app.lrfit.android.ui.perfil.AcoesPerfil
 import app.lrfit.android.ui.perfil.PerfilViewModel
 import app.lrfit.android.ui.perfil.TelaEditarPerfil
 import app.lrfit.android.ui.perfil.TelaMedidas
+import app.lrfit.android.ui.perfil.PreferenciaMedidas
 import app.lrfit.android.ui.perfil.TelaCompararDatas
 import app.lrfit.android.ui.perfil.TelaNovasFotos
 import app.lrfit.android.ui.perfil.TelaFotosProgresso
@@ -77,6 +78,7 @@ import app.lrfit.android.ui.treino.TreinoViewModel
 import app.lrfit.android.ui.treino.aba
 import app.lrfit.shared.auth.EstadoSessao
 import app.lrfit.shared.domain.Corpo
+import app.lrfit.shared.domain.CampoMedida
 import app.lrfit.shared.domain.Evolucao
 import app.lrfit.shared.domain.LembreteMedidas
 import app.lrfit.android.ui.inicio.LembreteInicio
@@ -515,6 +517,7 @@ private fun Tela(rota: Rota, conta: EstadoSessao.Logado, vms: AppVms, escolhas: 
             aoSalvar = { m -> vms.perfil.salvarMedida(m) { irPara(rota.voltar) } },
             aoApagar = { id -> vms.perfil.apagarMedida(id) { irPara(rota.voltar) } },
             aoVoltar = { irPara(rota.voltar) },
+            doisLadosInicial = PreferenciaMedidas.doisLados(contexto) ?: CampoMedida.usaDoisLados(perfil.medidas),
         )
         Rota.MeusExercicios -> if (dados == null) Carregando() else TelaMeusExercicios(
             catalogo = dados.catalogo,

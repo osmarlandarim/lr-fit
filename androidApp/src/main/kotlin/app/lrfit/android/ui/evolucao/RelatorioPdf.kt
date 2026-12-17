@@ -10,6 +10,8 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
+import android.graphics.pdf.PdfRenderer
+import android.os.ParcelFileDescriptor
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
@@ -65,11 +67,12 @@ object RelatorioPdf {
         if (r.datasMedidas != null) {
             val (a, b) = r.datasMedidas!!
             e.titulo("Peso e medidas")
+            val doisLados = r.medidas.any { it.campo.ladoEsquerdo }
             if (pesos.size >= 2) e.graficoPeso(pesos)
             if (a == b) {
                 e.tabela(
                     listOf("Medida", curta(a)),
-                    r.medidas.map { l -> listOf(l.campo.rotulo, (l.depois ?: l.antes)?.let { formatarMedida(l.campo, it) } ?: "—") },
+                    r.medidas.map { l -> listOf(l.campo.rotulo(doisLados), (l.depois ?: l.antes)?.let { formatarMedida(l.campo, it) } ?: "—") },
                     listOf(2f, 1f),
                 )
             } else {
@@ -77,7 +80,7 @@ object RelatorioPdf {
                     listOf("Medida", curta(a), curta(b), "Diferença"),
                     r.medidas.map { l ->
                         listOf(
-                            l.campo.rotulo,
+                            l.campo.rotulo(doisLados),
                             l.antes?.let { formatarMedida(l.campo, it) } ?: "—",
                             l.depois?.let { formatarMedida(l.campo, it) } ?: "—",
                             l.diferenca?.let { formatarVariacao(l.campo, it) } ?: "—",
@@ -139,6 +142,58 @@ object RelatorioPdf {
         arquivo.outputStream().use { doc.writeTo(it) }
         doc.close()
         return arquivo
+    }
+
+    /**
+     * O relatorio como imagem: uma PNG por pagina do PDF (2x, fundo branco), sem o espaco em
+     * branco do fim da pagina, para mandar direto no WhatsApp.
+     */
+    fun imagens(contexto: Context, pdf: File): List<File> {
+        val pasta = File(contexto.cacheDir, "compartilhar").apply { mkdirs() }
+        val arquivos = mutableListOf<File>()
+        ParcelFileDescriptor.open(pdf, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
+            PdfRenderer(fd).use { renderer ->
+                for (i in 0 until renderer.pageCount) {
+                    renderer.openPage(i).use { pagina ->
+                        val escala = 2
+                        val bmp = Bitmap.createBitmap(pagina.width * escala, pagina.height * escala, Bitmap.Config.ARGB_8888)
+                        bmp.eraseColor(Color.WHITE)
+                        pagina.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                        val recorte = recortarFim(bmp, rodapePx = 45 * escala)
+                        val arquivo = File(pasta, pdf.nameWithoutExtension + "-" + (i + 1) + ".png")
+                        arquivo.outputStream().use { recorte.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                        arquivos += arquivo
+                    }
+                }
+            }
+        }
+        return arquivos
+    }
+
+    /** Corta o branco do fim da pagina (ignora o rodape), deixando uma margem. */
+    private fun recortarFim(bmp: Bitmap, rodapePx: Int): Bitmap {
+        val linha = IntArray(bmp.width)
+        var ultima = 0
+        for (y in (bmp.height - rodapePx - 1) downTo 0) {
+            bmp.getPixels(linha, 0, bmp.width, 0, y, bmp.width, 1)
+            if (linha.any { it != Color.WHITE }) { ultima = y; break }
+        }
+        val altura = (ultima + 60).coerceAtMost(bmp.height)
+        return if (altura >= bmp.height) bmp else Bitmap.createBitmap(bmp, 0, 0, bmp.width, altura)
+    }
+
+    fun compartilharImagens(contexto: Context, arquivos: List<File>) {
+        val uris = ArrayList(arquivos.map { FileProvider.getUriForFile(contexto, "${contexto.packageName}.fotos", it) })
+        val envio = if (uris.size == 1) {
+            Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris[0])
+        } else {
+            Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+        }.apply {
+            type = "image/png"
+            clipData = ClipData.newRawUri(arquivos[0].name, uris[0]).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        contexto.startActivity(Intent.createChooser(envio, "Enviar relatório").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     fun compartilhar(contexto: Context, arquivo: File) {

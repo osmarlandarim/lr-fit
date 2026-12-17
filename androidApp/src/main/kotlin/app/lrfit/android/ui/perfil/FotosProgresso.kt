@@ -493,9 +493,10 @@ fun TelaCompararDatas(medidas: List<Medida>, fotos: List<FotoProgresso>, aoVolta
                 Column {
                     LinhaTabela("Medida", dataCurta(a), dataCurta(d), "Diferença", cabecalho = true)
                     HorizontalDivider()
+                    val doisLados = linhas.any { it.campo.ladoEsquerdo }
                     linhas.forEach { l ->
                         LinhaTabela(
-                            l.campo.rotulo,
+                            l.campo.rotulo(doisLados),
                             l.antes?.let { formatarMedida(l.campo, it) } ?: "—",
                             l.depois?.let { formatarMedida(l.campo, it) } ?: "—",
                             l.diferenca?.let { formatarVariacao(l.campo, it) } ?: "—",

@@ -46,6 +46,11 @@ data class Medida(
     val quadrilCm: Double? = null,
     val coxaCm: Double? = null,
     val panturrilhaCm: Double? = null,
+    /** Lado esquerdo, quando a usuaria mede os dois (os campos acima valem como o direito ou o unico). */
+    val bracoEsqCm: Double? = null,
+    val antebracoEsqCm: Double? = null,
+    val coxaEsqCm: Double? = null,
+    val panturrilhaEsqCm: Double? = null,
 ) {
     val vazia: Boolean get() = CampoMedida.entries.all { it.valor(this) == null }
 }
@@ -58,11 +63,36 @@ enum class CampoMedida(val rotulo: String, val unidade: String, val minimo: Doub
     OMBROS("Ombros", "cm", 5.0, 300.0),
     PEITO("Peito", "cm", 5.0, 300.0),
     BRACO("Braço", "cm", 5.0, 300.0),
+    BRACO_ESQ("Braço esq.", "cm", 5.0, 300.0),
     ANTEBRACO("Antebraço", "cm", 5.0, 300.0),
+    ANTEBRACO_ESQ("Antebraço esq.", "cm", 5.0, 300.0),
     CINTURA("Cintura", "cm", 5.0, 300.0),
     QUADRIL("Quadril", "cm", 5.0, 300.0),
     COXA("Coxa", "cm", 5.0, 300.0),
-    PANTURRILHA("Panturrilha", "cm", 5.0, 300.0);
+    COXA_ESQ("Coxa esq.", "cm", 5.0, 300.0),
+    PANTURRILHA("Panturrilha", "cm", 5.0, 300.0),
+    PANTURRILHA_ESQ("Panturrilha esq.", "cm", 5.0, 300.0);
+
+    /** Medida do lado esquerdo deste campo (so braco, antebraco, coxa e panturrilha). */
+    val esquerdo: CampoMedida?
+        get() = when (this) {
+            BRACO -> BRACO_ESQ
+            ANTEBRACO -> ANTEBRACO_ESQ
+            COXA -> COXA_ESQ
+            PANTURRILHA -> PANTURRILHA_ESQ
+            else -> null
+        }
+
+    val ladoEsquerdo: Boolean get() = entries.any { it.esquerdo == this }
+
+    /** Com os dois lados: "Braço dir."; sem, "Braço". */
+    fun rotulo(doisLados: Boolean): String = if (doisLados && esquerdo != null) "$rotulo dir." else rotulo
+
+    companion object {
+        /** Alguma medida tem o lado esquerdo preenchido. */
+        fun usaDoisLados(medidas: List<Medida>): Boolean =
+            medidas.any { m -> entries.any { it.ladoEsquerdo && it.valor(m) != null } }
+    }
 
     fun valor(m: Medida): Double? = when (this) {
         PESO -> m.pesoKg
@@ -71,11 +101,15 @@ enum class CampoMedida(val rotulo: String, val unidade: String, val minimo: Doub
         OMBROS -> m.ombrosCm
         PEITO -> m.peitoCm
         BRACO -> m.bracoCm
+        BRACO_ESQ -> m.bracoEsqCm
         ANTEBRACO -> m.antebracoCm
+        ANTEBRACO_ESQ -> m.antebracoEsqCm
         CINTURA -> m.cinturaCm
         QUADRIL -> m.quadrilCm
         COXA -> m.coxaCm
+        COXA_ESQ -> m.coxaEsqCm
         PANTURRILHA -> m.panturrilhaCm
+        PANTURRILHA_ESQ -> m.panturrilhaEsqCm
     }
 
     fun com(m: Medida, v: Double?): Medida = when (this) {
@@ -85,11 +119,15 @@ enum class CampoMedida(val rotulo: String, val unidade: String, val minimo: Doub
         OMBROS -> m.copy(ombrosCm = v)
         PEITO -> m.copy(peitoCm = v)
         BRACO -> m.copy(bracoCm = v)
+        BRACO_ESQ -> m.copy(bracoEsqCm = v)
         ANTEBRACO -> m.copy(antebracoCm = v)
+        ANTEBRACO_ESQ -> m.copy(antebracoEsqCm = v)
         CINTURA -> m.copy(cinturaCm = v)
         QUADRIL -> m.copy(quadrilCm = v)
         COXA -> m.copy(coxaCm = v)
+        COXA_ESQ -> m.copy(coxaEsqCm = v)
         PANTURRILHA -> m.copy(panturrilhaCm = v)
+        PANTURRILHA_ESQ -> m.copy(panturrilhaEsqCm = v)
     }
 }
 
