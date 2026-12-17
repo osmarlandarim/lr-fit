@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.Alignment
@@ -75,6 +76,9 @@ fun TelaMedidas(
     aoEscolherLembrete: (Int) -> Unit,
     aoRegistrar: () -> Unit,
     aoAbrir: (String) -> Unit,
+    /** RF15 — Fotos de progresso e comparacao entre datas. */
+    aoFotos: () -> Unit,
+    aoComparar: () -> Unit,
     aoVoltar: () -> Unit,
 ) {
     BackHandler(onBack = aoVoltar)
@@ -132,6 +136,12 @@ fun TelaMedidas(
                     supportingContent = { Text(LembreteMedidas.rotulo(lembreteSemanas)) },
                     modifier = Modifier.clickable { escolhendoLembrete = true },
                 )
+            }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = aoFotos, modifier = Modifier.weight(1f)) { Text("Fotos") }
+                    OutlinedButton(onClick = aoComparar, modifier = Modifier.weight(1f)) { Text("Comparar datas") }
+                }
             }
             if (medidas.isEmpty()) {
                 item {

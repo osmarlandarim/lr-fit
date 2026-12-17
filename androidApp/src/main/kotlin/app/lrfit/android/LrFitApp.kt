@@ -16,6 +16,7 @@ import app.lrfit.shared.perfil.SupabasePerfilRemoto
 import app.lrfit.shared.supabase.LinksApp
 import app.lrfit.shared.supabase.criarClienteSupabase
 import app.lrfit.shared.treino.FotosExercicio
+import app.lrfit.shared.treino.FotosProgresso
 import app.lrfit.shared.treino.Sincronizador
 import app.lrfit.shared.treino.SupabaseTreinoRemoto
 import app.lrfit.shared.treino.TreinoRepositorio
@@ -67,6 +68,9 @@ class LrFitApp : Application() {
     /** RF16 — Fotos de aparelho dos exercicios da usuaria. */
     val fotos: FotosAparelho by lazy { FotosAparelho(this, FotosExercicio(supabase)) }
 
+    /** RF15 — Fotos de progresso (frente, lado, costas); copia so no armazenamento privado do app. */
+    val fotosProgresso: FotosAparelho by lazy { FotosAparelho(this, FotosProgresso(supabase), PASTA_FOTOS_PROGRESSO) }
+
     val sincronizador: Sincronizador by lazy { Sincronizador(remoto, banco, usuarioId) }
 
     /** Cronometro do treino e do descanso, compartilhado entre a tela e a notificacao. */
@@ -84,10 +88,11 @@ class LrFitApp : Application() {
     /** LGPD — Exclusao da conta: apaga o que o aparelho guarda da pessoa. */
     suspend fun apagarDadosLocais(usuarioId: String) = withContext(Dispatchers.IO) {
         banco.treinoQueries.apagarDadosDoUsuario(usuarioId)
-        listOf(File(filesDir, "fotos_exercicio"), File(filesDir, "conta"), File(cacheDir, "fotos"), File(cacheDir, "compartilhar"), File(cacheDir, "pdf_recebido"))
+        listOf(File(filesDir, "fotos_exercicio"), File(filesDir, PASTA_FOTOS_PROGRESSO), File(filesDir, "conta"), File(cacheDir, "fotos"), File(cacheDir, "compartilhar"), File(cacheDir, "pdf_recebido"))
             .forEach { it.deleteRecursively() }
         cronometro.encerrarTreino()
         deleteSharedPreferences(app.lrfit.android.ui.sessao.EstadoSaida.ARQUIVO)
+        deleteSharedPreferences("lembrete_medidas")
     }
 
     override fun onCreate() {
@@ -95,5 +100,10 @@ class LrFitApp : Application() {
         relogio.iniciar()
         // Envia o que ficou pendente de um treino anterior (roda quando houver internet).
         SincronizacaoWorker.agendar(this)
+    }
+
+    companion object {
+        /** Copias das fotos de progresso no armazenamento privado do app (fora da galeria). */
+        const val PASTA_FOTOS_PROGRESSO = "fotos_progresso"
     }
 }

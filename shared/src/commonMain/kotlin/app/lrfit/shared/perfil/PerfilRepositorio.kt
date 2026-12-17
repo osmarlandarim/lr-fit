@@ -1,6 +1,8 @@
 package app.lrfit.shared.perfil
 
 import app.lrfit.shared.db.BancoLrFit
+import app.lrfit.shared.domain.AnguloFoto
+import app.lrfit.shared.domain.FotoProgresso
 import app.lrfit.shared.domain.Medida
 import app.lrfit.shared.domain.Objetivo
 import app.lrfit.shared.domain.Perfil
@@ -25,6 +27,9 @@ interface PerfilRemoto {
     suspend fun medidas(): List<Medida>
     suspend fun salvarMedida(medida: Medida)
     suspend fun apagarMedida(id: String)
+    suspend fun fotos(): List<FotoProgresso>
+    suspend fun salvarFoto(foto: FotoProgresso)
+    suspend fun apagarFoto(id: String)
 }
 
 /**
@@ -40,16 +45,18 @@ class PerfilRepositorio(
     data class Dados(
         val perfil: Perfil,
         val medidas: List<Medida>,
+        /** RF15 — Fotos de progresso (so os dados; o arquivo fica no Storage e no aparelho). */
+        val fotos: List<FotoProgresso> = emptyList(),
         /** Sem internet: dados da copia salva no aparelho. */
         val offline: Boolean = false,
         val copiaDeMillis: Long? = null,
     )
 
     @Serializable
-    private data class Copia(val perfil: Perfil, val medidas: List<Medida>)
+    private data class Copia(val perfil: Perfil, val medidas: List<Medida>, val fotos: List<FotoProgresso> = emptyList())
 
     suspend fun carregar(): Dados = try {
-        val dados = Dados(remoto.perfil(), remoto.medidas())
+        val dados = Dados(remoto.perfil(), remoto.medidas(), remoto.fotos())
         guardar(dados)
         dados
     } catch (e: CancellationException) {
@@ -75,9 +82,21 @@ class PerfilRepositorio(
         return atual.copy(medidas = atual.medidas.filter { it.id != id }, offline = false).also { guardar(it) }
     }
 
+    /** Grava os dados da foto (o arquivo ja foi enviado ao Storage). Substitui a do mesmo dia e angulo. */
+    suspend fun salvarFoto(atual: Dados, foto: FotoProgresso): Dados {
+        remoto.salvarFoto(foto)
+        val fotos = atual.fotos.filter { it.id != foto.id } + foto
+        return atual.copy(fotos = fotos.sortedByDescending { it.data }, offline = false).also { guardar(it) }
+    }
+
+    suspend fun apagarFoto(atual: Dados, id: String): Dados {
+        remoto.apagarFoto(id)
+        return atual.copy(fotos = atual.fotos.filter { it.id != id }, offline = false).also { guardar(it) }
+    }
+
     private suspend fun guardar(d: Dados) {
         val uid = usuarioId() ?: return
-        val texto = json.encodeToString(Copia.serializer(), Copia(d.perfil, d.medidas))
+        val texto = json.encodeToString(Copia.serializer(), Copia(d.perfil, d.medidas, d.fotos))
         withContext(Dispatchers.IO) { banco.treinoQueries.salvarCache(uid, CHAVE, texto, agora()) }
     }
 
@@ -85,7 +104,7 @@ class PerfilRepositorio(
         val uid = usuarioId() ?: return null
         val linha = withContext(Dispatchers.IO) { banco.treinoQueries.lerCache(uid, CHAVE).executeAsOneOrNull() } ?: return null
         val copia = runCatching { json.decodeFromString(Copia.serializer(), linha.json) }.getOrNull() ?: return null
-        return Dados(copia.perfil, copia.medidas, offline = true, copiaDeMillis = linha.atualizado_em)
+        return Dados(copia.perfil, copia.medidas, copia.fotos, offline = true, copiaDeMillis = linha.atualizado_em)
     }
 
     private companion object {
@@ -127,12 +146,31 @@ class SupabasePerfilRemoto(private val supabase: SupabaseClient) : PerfilRemoto 
         supabase.from("medida_corporal").delete { filter { eq("id", id) } }
     }
 
+    override suspend fun fotos(): List<FotoProgresso> =
+        supabase.from("foto_progresso")
+            .select(Columns.list(COLUNAS_FOTO)) {
+                order("data", Order.DESCENDING)
+                order("criado_em", Order.DESCENDING)
+            }
+            .decodeList<FotoDto>()
+            .mapNotNull { it.dominio() }
+
+    override suspend fun salvarFoto(foto: FotoProgresso) {
+        supabase.from("foto_progresso").upsert(FotoDto.de(foto, usuarioId))
+    }
+
+    override suspend fun apagarFoto(id: String) {
+        supabase.from("foto_progresso").delete { filter { eq("id", id) } }
+    }
+
     private companion object {
         val COLUNAS_PERFIL = listOf("nome", "nascimento", "sexo", "altura_cm", "objetivos", "descanso_padrao_s", "meta_treinos_semana")
         val COLUNAS_MEDIDA = listOf(
             "id", "usuario_id", "data", "peso_kg", "gordura_pct", "braco_cm", "peito_cm",
+            "pescoco_cm", "ombros_cm", "antebraco_cm",
             "cintura_cm", "quadril_cm", "coxa_cm", "panturrilha_cm",
         )
+        val COLUNAS_FOTO = listOf("id", "data", "angulo", "arquivo_path")
     }
 }
 
@@ -188,5 +226,23 @@ internal data class MedidaDto(
             m.id, usuarioId, m.data, m.pesoKg, m.gorduraPct, m.bracoCm, m.peitoCm, m.pescocoCm, m.ombrosCm, m.antebracoCm,
             m.cinturaCm, m.quadrilCm, m.coxaCm, m.panturrilhaCm,
         )
+    }
+}
+
+@Serializable
+internal data class FotoDto(
+    val id: String,
+    @SerialName("usuario_id") val usuarioId: String? = null,
+    val data: String,
+    val angulo: String,
+    @SerialName("arquivo_path") val arquivoPath: String?,
+) {
+    fun dominio(): FotoProgresso? {
+        val a = AnguloFoto.entries.firstOrNull { it.chave == angulo } ?: return null
+        return FotoProgresso(id, data, a, arquivoPath ?: return null)
+    }
+
+    companion object {
+        fun de(f: FotoProgresso, usuarioId: String) = FotoDto(f.id, usuarioId, f.data, f.angulo.chave, f.arquivoPath)
     }
 }

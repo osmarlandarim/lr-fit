@@ -149,6 +149,24 @@ fun TelaSessao(ui: SessaoUi, dados: DadosTreino, vm: SessaoViewModel, aoSair: ()
         onDispose { view.keepScreenOn = false }
     }
 
+    // Funcional, etapa 2 — circuito em tela cheia.
+    ui.circuito?.let { c ->
+        TelaCircuito(ui, c, dados, vm)
+        return
+    }
+    var configurandoCircuito by rememberSaveable { mutableStateOf(false) }
+    val participantes = ui.exercicios.count { !it.cardio }
+    if (configurandoCircuito) {
+        DialogoCircuito(
+            exercicios = participantes,
+            aoComecar = { config ->
+                configurandoCircuito = false
+                vm.iniciarCircuito(config)
+            },
+            aoFechar = { configurandoCircuito = false },
+        )
+    }
+
     var confirmarFim by rememberSaveable { mutableStateOf(false) }
     var saiuDaAcademia by rememberSaveable { mutableStateOf(false) }
     ui.sessaoId?.let { id -> VigiarSaidaDaAcademia(id, localizacao, aoSair = { saiuDaAcademia = true }) }
@@ -248,6 +266,14 @@ fun TelaSessao(ui: SessaoUi, dados: DadosTreino, vm: SessaoViewModel, aoSair: ()
             item {
                 OutlinedButton(onClick = { vm.abrirInclusao(true) }, modifier = Modifier.fillMaxWidth()) {
                     Text("+ Incluir exercício")
+                }
+            }
+            // O circuito aparece quando o treino tem exercicio funcional.
+            if (participantes > 0 && ui.exercicios.any { dados.catalogo.exercicios[it.executadoId]?.funcional == true }) {
+                item {
+                    OutlinedButton(onClick = { configurandoCircuito = true }, enabled = !ui.finalizando, modifier = Modifier.fillMaxWidth()) {
+                        Text("Modo circuito: Tabata, EMOM ou AMRAP")
+                    }
                 }
             }
             item {

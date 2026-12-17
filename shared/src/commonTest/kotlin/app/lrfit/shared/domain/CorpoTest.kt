@@ -83,4 +83,30 @@ class CorpoTest {
         assertFalse(LembreteMedidas.devido(972, 4, hoje, adiadoAte = 1002))
         assertTrue(LembreteMedidas.devido(972, 4, hoje, adiadoAte = 999))
     }
+
+    @Test
+    fun `comparacao entre duas datas junta medidas e fotos`() {
+        val ms = listOf(
+            Medida("a", "2026-10-01", pesoKg = 82.0, cinturaCm = 90.0),
+            Medida("b", "2026-12-01", pesoKg = 80.5),
+            Medida("c", "2026-12-01", bracoCm = 36.0),
+            Medida("vazia", "2026-12-10"),
+        )
+        val fotos = listOf(
+            FotoProgresso("f1", "2026-09-15", AnguloFoto.FRENTE, "u/1.jpg"),
+            FotoProgresso("f2", "2026-12-01", AnguloFoto.LADO, "u/2.jpg"),
+        )
+        val datas = Comparacao.datas(ms, fotos)
+        assertEquals(listOf("2026-12-01", "2026-10-01", "2026-09-15"), datas)
+        assertEquals("2026-09-15" to "2026-12-01", Comparacao.padrao(datas))
+        assertNull(Comparacao.padrao(listOf("2026-12-01")))
+
+        val linhas = Comparacao.linhas(ms, "2026-10-01", "2026-12-01")
+        assertEquals(listOf(CampoMedida.PESO, CampoMedida.BRACO, CampoMedida.CINTURA), linhas.map { it.campo })
+        assertEquals(-1.5, linhas[0].diferenca)
+        assertNull(linhas[1].diferenca)
+        assertEquals(90.0, linhas[2].antes)
+        assertEquals("f2", Comparacao.foto(fotos, "2026-12-01", AnguloFoto.LADO)?.id)
+        assertNull(Comparacao.foto(fotos, "2026-12-01", AnguloFoto.FRENTE))
+    }
 }

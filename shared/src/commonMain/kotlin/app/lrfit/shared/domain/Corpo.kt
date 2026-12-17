@@ -217,3 +217,44 @@ object LembreteMedidas {
         else -> "A cada $semanas semanas"
     }
 }
+
+/** RF15 — Angulo da foto de progresso (coluna angulo da tabela foto_progresso). */
+@Serializable
+enum class AnguloFoto(val chave: String, val rotulo: String) {
+    FRENTE("frente", "Frente"), LADO("lado", "Lado"), COSTAS("costas", "Costas")
+}
+
+/** RF15 — Foto de progresso: o arquivo fica no bucket privado fotos-progresso. */
+@Serializable
+data class FotoProgresso(val id: String, val data: String, val angulo: AnguloFoto, val arquivoPath: String)
+
+/**
+ * RF15 — Comparacao entre duas datas: medidas de cada data e fotos do mesmo angulo.
+ * As datas vem dos registros de medidas e das fotos.
+ */
+object Comparacao {
+    data class Linha(val campo: CampoMedida, val antes: Double?, val depois: Double?) {
+        val diferenca: Double? get() = if (antes != null && depois != null) depois - antes else null
+    }
+
+    /** Datas com medida ou foto, da mais recente para a mais antiga. */
+    fun datas(medidas: List<Medida>, fotos: List<FotoProgresso>): List<String> =
+        (medidas.filter { !it.vazia }.map { it.data } + fotos.map { it.data }).distinct().sortedDescending()
+
+    /** Padrao: a data mais antiga contra a mais recente. */
+    fun padrao(datas: List<String>): Pair<String, String>? =
+        if (datas.size < 2) null else datas.last() to datas.first()
+
+    /**
+     * Uma linha por medida que tem valor em alguma das duas datas. Se a data tiver mais de um
+     * registro, vale o valor preenchido em qualquer um deles.
+     */
+    fun linhas(medidas: List<Medida>, antes: String, depois: String): List<Linha> {
+        fun valor(data: String, c: CampoMedida) = medidas.filter { it.data == data }.firstNotNullOfOrNull { c.valor(it) }
+        return CampoMedida.entries.map { c -> Linha(c, valor(antes, c), valor(depois, c)) }
+            .filter { it.antes != null || it.depois != null }
+    }
+
+    fun foto(fotos: List<FotoProgresso>, data: String, angulo: AnguloFoto): FotoProgresso? =
+        fotos.firstOrNull { it.data == data && it.angulo == angulo }
+}

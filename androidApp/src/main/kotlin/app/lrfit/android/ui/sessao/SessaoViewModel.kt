@@ -14,6 +14,8 @@ import app.lrfit.android.ui.treino.mensagemErro
 import app.lrfit.shared.domain.BaseTreino
 import app.lrfit.shared.domain.Cardio
 import app.lrfit.shared.domain.Execucao
+import app.lrfit.shared.domain.Circuito
+import app.lrfit.shared.domain.ConfigCircuito
 import app.lrfit.shared.domain.Funcional
 import app.lrfit.shared.domain.TipoMedida
 import app.lrfit.shared.domain.ItemTreino
@@ -104,6 +106,8 @@ data class SessaoUi(
     val resumo: Execucao.Resumo? = null,
     /** RF13 — Ultima leitura de frequencia cardiaca vinda do relogio. */
     val bpm: Int? = null,
+    /** Funcional, etapa 2 — Circuito (Tabata, EMOM, AMRAP) em andamento. */
+    val circuito: CircuitoUi? = null,
 ) {
     val seriesFeitas: List<Serie>
         get() = exercicios.flatMap { ex -> ex.series.filter { it.feita }.mapNotNull { serieDe(ex, it) } }
@@ -366,9 +370,9 @@ class SessaoViewModel(
         if (serie.feita) desmarcar(ex, indice, serie) else marcar(ex, indice, exercicio, serie)
     }
 
-    private fun marcar(ex: Int, indice: Int, exercicio: ExercicioUi, serie: SerieUi) {
+    private fun marcar(ex: Int, indice: Int, exercicio: ExercicioUi, serie: SerieUi, descanso: Boolean = true) {
         if (exercicio.cardio) return marcarCardio(ex, indice, exercicio, serie)
-        if (exercicio.medida != TipoMedida.CARGA_REPS) return marcarFuncional(ex, indice, exercicio, serie)
+        if (exercicio.medida != TipoMedida.CARGA_REPS) return marcarFuncional(ex, indice, exercicio, serie, descanso)
         val peso = Formatos.lerNumero(serie.pesoTexto)
         val reps = serie.repsTexto.toIntOrNull()
         if (peso == null || reps == null) {
@@ -387,7 +391,7 @@ class SessaoViewModel(
         )
         val recorde = Execucao.recordes(nova, dados.historico, feitasDoExercicio).isNotEmpty()
         editarSerie(ex, indice) { it.copy(feita = true, feitaEmMillis = momento, recorde = recorde, pendente = true) }
-        iniciarDescanso(ex, indice)
+        if (descanso) iniciarDescanso(ex, indice)
         salvar(ex, indice, nova.copy(recorde = recorde))
     }
 
@@ -417,7 +421,7 @@ class SessaoViewModel(
     }
 
     /** Funcional por tempo ou so repeticoes: sem carga, entao sem recorde; com descanso. */
-    private fun marcarFuncional(ex: Int, indice: Int, exercicio: ExercicioUi, serie: SerieUi) {
+    private fun marcarFuncional(ex: Int, indice: Int, exercicio: ExercicioUi, serie: SerieUi, descanso: Boolean = true) {
         val tempo = exercicio.medida == TipoMedida.TEMPO
         val valor = (if (tempo) serie.pesoTexto else serie.repsTexto).trim().toIntOrNull()
         val erro = if (tempo) Funcional.validarSegundos(valor) else Funcional.validarReps(valor)
@@ -436,7 +440,7 @@ class SessaoViewModel(
         )
         val nova = if (tempo) Funcional.serieTempo(base, valor!!) else Funcional.serieReps(base, valor!!)
         editarSerie(ex, indice) { it.copy(feita = true, feitaEmMillis = momento, recorde = false, pendente = true) }
-        iniciarDescanso(ex, indice)
+        if (descanso) iniciarDescanso(ex, indice)
         salvar(ex, indice, nova)
     }
 
@@ -489,6 +493,85 @@ class SessaoViewModel(
 
     fun removerUltimaSerie(ex: Int) = editarExercicio(ex) { e ->
         if (e.series.size <= 1 || e.series.last().feita) e else e.copy(series = e.series.dropLast(1))
+    }
+
+    // --- Funcional, etapa 2: circuito ----------------------------------------------------
+
+    /** Exercicios que entram no circuito: todos menos o cardio, na ordem do treino. */
+    fun participantesDoCircuito(): List<Int> = _ui.value.exercicios.indices.filter { !_ui.value.exercicios[it].cardio }
+
+    fun iniciarCircuito(config: ConfigCircuito) {
+        val participantes = participantesDoCircuito()
+        if (participantes.isEmpty()) return
+        cronometro.encerrarDescanso()
+        _ui.update {
+            it.copy(
+                circuito = CircuitoUi(
+                    config = config,
+                    participantes = participantes,
+                    fases = Circuito.fases(config, participantes.size),
+                    inicioMillis = agora(),
+                ),
+            )
+        }
+    }
+
+    fun pausarCircuito() = _ui.update { s ->
+        val c = s.circuito ?: return@update s
+        if (c.pausadoEm != null || c.encerrado) s else s.copy(circuito = c.copy(pausadoEm = agora()))
+    }
+
+    fun continuarCircuito() = _ui.update { s ->
+        val c = s.circuito ?: return@update s
+        val pausa = c.pausadoEm ?: return@update s
+        s.copy(circuito = c.copy(pausadoEm = null, pausaMs = c.pausaMs + (agora() - pausa)))
+    }
+
+    /** Grava uma serie para cada esforco terminado desde a ultima vez; encerra no fim do tempo. */
+    fun atualizarCircuito() {
+        val c = _ui.value.circuito ?: return
+        if (c.encerrado) return
+        val decorrido = c.decorridoMs(agora())
+        val concluidos = Circuito.esforcosConcluidos(c.fases, decorrido)
+        if (concluidos.size > c.registrados) {
+            _ui.update { s -> s.copy(circuito = s.circuito?.copy(registrados = concluidos.size)) }
+            concluidos.drop(c.registrados).forEach { i ->
+                c.fases[i].exercicio?.let { p -> marcarPeloCircuito(c.participantes[p], Circuito.segundosDoEsforco(c.config)) }
+            }
+        }
+        if (Circuito.posicao(c.fases, decorrido).terminou) {
+            _ui.update { s -> s.copy(circuito = s.circuito?.copy(encerrado = true, pausadoEm = null)) }
+        }
+    }
+
+    /** AMRAP: uma volta completa pela lista = uma serie de cada exercicio. */
+    fun voltaDoCircuito() {
+        val c = _ui.value.circuito ?: return
+        if (c.encerrado || c.pausadoEm != null) return
+        _ui.update { s -> s.copy(circuito = s.circuito?.copy(voltas = c.voltas + 1)) }
+        c.participantes.forEach { marcarPeloCircuito(it, null) }
+    }
+
+    /** Para antes do fim: o que ja terminou fica gravado; o esforco pela metade, nao. */
+    fun encerrarCircuito() {
+        atualizarCircuito()
+        _ui.update { s -> s.copy(circuito = s.circuito?.copy(encerrado = true, pausadoEm = null)) }
+    }
+
+    fun fecharCircuito() = _ui.update { it.copy(circuito = null) }
+
+    /**
+     * Marca a proxima serie pendente do exercicio com o que ja esta preenchido (cria uma se
+     * todas estiverem feitas), sem iniciar o descanso. Exercicio por tempo: [segundos], se vier.
+     */
+    private fun marcarPeloCircuito(ex: Int, segundos: Int?) {
+        val e = _ui.value.exercicios.getOrNull(ex) ?: return
+        if (e.cardio) return
+        if (e.series.none { !it.feita }) adicionarSerie(ex)
+        val indice = _ui.value.exercicios[ex].series.indexOfFirst { !it.feita }
+        if (segundos != null && e.medida == TipoMedida.TEMPO) editarSerie(ex, indice) { it.copy(pesoTexto = segundos.toString()) }
+        val atual = _ui.value.exercicios[ex]
+        marcar(ex, indice, atual, atual.series[indice], descanso = false)
     }
 
     // --- RF05: descanso -----------------------------------------------------------------

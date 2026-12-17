@@ -7,7 +7,7 @@ import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
 import androidx.core.content.FileProvider
-import app.lrfit.shared.treino.FotosExercicio
+import app.lrfit.shared.treino.ArmazemFotos
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -16,13 +16,13 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * RF16 — Fotos de aparelho: preparo da imagem (camera ou galeria), envio ao Storage e copia
+ * RF16 / RF15 — Fotos (aparelho dos exercicios e progresso): preparo da imagem (camera ou galeria), envio ao Storage e copia
  * no aparelho, para a foto abrir sem internet depois de vista uma vez.
  */
-class FotosAparelho(private val context: Context, private val remoto: FotosExercicio) {
+class FotosAparelho(private val context: Context, private val remoto: ArmazemFotos, private val pastaLocal: String = "fotos_exercicio") {
 
     private val pastaNovas get() = File(context.cacheDir, "fotos").apply { mkdirs() }
-    private val pastaCopias get() = File(context.filesDir, "fotos_exercicio").apply { mkdirs() }
+    private val pastaCopias get() = File(context.filesDir, pastaLocal).apply { mkdirs() }
 
     private fun copia(caminho: String) = File(pastaCopias, caminho.replace('/', '_'))
 
@@ -66,10 +66,10 @@ class FotosAparelho(private val context: Context, private val remoto: FotosExerc
         }
 
     /** Envia a foto preparada e guarda a copia local. Devolve o caminho no Storage. */
-    suspend fun enviar(exercicioId: String, arquivoLocal: String): String {
+    suspend fun enviar(prefixo: String, arquivoLocal: String): String {
         val arquivo = File(arquivoLocal)
         val bytes = withContext(Dispatchers.IO) { arquivo.readBytes() }
-        val caminho = remoto.enviar(exercicioId, bytes, System.currentTimeMillis())
+        val caminho = remoto.enviar(prefixo, bytes, System.currentTimeMillis())
         withContext(Dispatchers.IO) {
             copia(caminho).writeBytes(bytes)
             arquivo.delete()
@@ -77,12 +77,15 @@ class FotosAparelho(private val context: Context, private val remoto: FotosExerc
         return caminho
     }
 
-    /** Foto do exercicio: da copia no aparelho ou, sem copia, baixada do Storage. Null se nao der. */
-    suspend fun carregar(caminho: String): Bitmap? = withContext(Dispatchers.IO) {
+    /**
+     * Foto: da copia no aparelho ou, sem copia, baixada do Storage. Null se nao der.
+     * Com [ladoMax], reduz na leitura (miniaturas).
+     */
+    suspend fun carregar(caminho: String, ladoMax: Int? = null): Bitmap? = withContext(Dispatchers.IO) {
         try {
             val local = copia(caminho)
             if (!local.exists()) local.writeBytes(remoto.baixar(caminho))
-            BitmapFactory.decodeFile(local.absolutePath)
+            lerArquivo(local.absolutePath, ladoMax)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -103,5 +106,15 @@ class FotosAparelho(private val context: Context, private val remoto: FotosExerc
 
     companion object {
         const val LADO_MAX = 1280
+
+        /** Le um JPEG do aparelho, reduzindo para perto de [ladoMax] px (potencia de 2). */
+        fun lerArquivo(caminho: String, ladoMax: Int? = null): Bitmap? {
+            if (ladoMax == null) return BitmapFactory.decodeFile(caminho)
+            val limites = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(caminho, limites)
+            var amostra = 1
+            while (max(limites.outWidth, limites.outHeight) / (amostra * 2) >= ladoMax) amostra *= 2
+            return BitmapFactory.decodeFile(caminho, BitmapFactory.Options().apply { inSampleSize = amostra })
+        }
     }
 }

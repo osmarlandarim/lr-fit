@@ -6,7 +6,10 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import app.lrfit.android.ui.treino.mensagemErro
+import app.lrfit.android.fotos.FotosAparelho
+import app.lrfit.shared.domain.AnguloFoto
 import app.lrfit.shared.domain.Corpo
+import app.lrfit.shared.domain.FotoProgresso
 import app.lrfit.shared.domain.Medida
 import app.lrfit.shared.domain.Perfil
 import app.lrfit.shared.perfil.PerfilRepositorio
@@ -79,6 +82,33 @@ class PerfilViewModel(private val repositorio: PerfilRepositorio) : ViewModel() 
 
     fun apagarMedida(id: String, aoApagar: () -> Unit) = gravar { dados ->
         repositorio.apagarMedida(dados, id).also { aoApagar() }
+    }
+
+    /**
+     * RF15 — Envia as fotos novas de [data] (angulo -> arquivo ja preparado). A foto que ja existia
+     * no mesmo dia e angulo e substituida e o arquivo antigo, apagado.
+     */
+    @OptIn(ExperimentalUuidApi::class)
+    fun salvarFotos(data: String, novas: Map<AnguloFoto, String>, fotos: FotosAparelho, aoSalvar: () -> Unit) {
+        if (data > hoje()) { _ui.update { it.copy(erroAoSalvar = "A data não pode ser no futuro.") }; return }
+        if (novas.isEmpty()) { _ui.update { it.copy(erroAoSalvar = "Escolha pelo menos uma foto.") }; return }
+        gravar { dados ->
+            var atual = dados
+            for ((angulo, arquivo) in novas) {
+                val caminho = fotos.enviar("progresso-$data-${angulo.chave}", arquivo)
+                val antiga = atual.fotos.firstOrNull { it.data == data && it.angulo == angulo }
+                atual = repositorio.salvarFoto(atual, FotoProgresso(antiga?.id ?: Uuid.random().toString(), data, angulo, caminho))
+                antiga?.let { fotos.apagar(it.arquivoPath) }
+            }
+            atual.also { aoSalvar() }
+        }
+    }
+
+    fun apagarFoto(foto: FotoProgresso, fotos: FotosAparelho, aoApagar: () -> Unit) = gravar { dados ->
+        repositorio.apagarFoto(dados, foto.id).also {
+            fotos.apagar(foto.arquivoPath)
+            aoApagar()
+        }
     }
 
     private fun gravar(bloco: suspend (PerfilRepositorio.Dados) -> PerfilRepositorio.Dados) {

@@ -56,6 +56,9 @@ import app.lrfit.android.ui.perfil.AcoesPerfil
 import app.lrfit.android.ui.perfil.PerfilViewModel
 import app.lrfit.android.ui.perfil.TelaEditarPerfil
 import app.lrfit.android.ui.perfil.TelaMedidas
+import app.lrfit.android.ui.perfil.TelaCompararDatas
+import app.lrfit.android.ui.perfil.TelaNovasFotos
+import app.lrfit.android.ui.perfil.TelaFotosProgresso
 import app.lrfit.android.ui.perfil.TelaPerfil
 import app.lrfit.android.ui.perfil.TelaRegistrarMedida
 import app.lrfit.android.ui.sessao.SessaoViewModel
@@ -215,6 +218,7 @@ private fun Tela(rota: Rota, conta: EstadoSessao.Logado, vms: AppVms, escolhas: 
 
     // RF15 — Lembrete de medidas: reagenda quando as medidas ou a escolha mudam.
     val lembrete = (contexto.applicationContext as LrFitApp).lembreteMedidas
+    val fotosProgresso = (contexto.applicationContext as LrFitApp).fotosProgresso
     val lembreteSemanas by lembrete.semanas.collectAsStateWithLifecycle()
     val lembreteAdiado by lembrete.adiadoAte.collectAsStateWithLifecycle()
     val ultimaMedida = perfil?.medidas?.let(Corpo::ultimaData)
@@ -474,6 +478,32 @@ private fun Tela(rota: Rota, conta: EstadoSessao.Logado, vms: AppVms, escolhas: 
                 vms.perfil.limparErroAoSalvar()
                 irPara(Rota.RegistrarMedida(id, rota))
             },
+            aoFotos = { irPara(Rota.FotosProgresso(rota)) },
+            aoComparar = { irPara(Rota.CompararDatas(rota)) },
+            aoVoltar = { irPara(rota.voltar) },
+        )
+        is Rota.FotosProgresso -> if (perfil == null) Carregando() else TelaFotosProgresso(
+            fotos = perfil.fotos,
+            podeAlterar = !perfil.offline,
+            salvando = perfilUi.salvando,
+            aoAdicionar = {
+                vms.perfil.limparErroAoSalvar()
+                irPara(Rota.NovasFotos(rota))
+            },
+            aoComparar = { irPara(Rota.CompararDatas(rota)) },
+            aoApagar = { foto, aoApagar -> vms.perfil.apagarFoto(foto, fotosProgresso, aoApagar) },
+            aoVoltar = { irPara(rota.voltar) },
+        )
+        is Rota.NovasFotos -> if (perfil == null) Carregando() else TelaNovasFotos(
+            existentes = perfil.fotos,
+            salvando = perfilUi.salvando,
+            erro = perfilUi.erroAoSalvar,
+            aoSalvar = { data, novas -> vms.perfil.salvarFotos(data, novas, fotosProgresso) { irPara(rota.voltar) } },
+            aoVoltar = { irPara(rota.voltar) },
+        )
+        is Rota.CompararDatas -> if (perfil == null) Carregando() else TelaCompararDatas(
+            medidas = perfil.medidas,
+            fotos = perfil.fotos,
             aoVoltar = { irPara(rota.voltar) },
         )
         is Rota.RegistrarMedida -> if (perfil == null) Carregando() else TelaRegistrarMedida(

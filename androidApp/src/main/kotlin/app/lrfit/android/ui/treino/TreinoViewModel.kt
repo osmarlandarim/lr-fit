@@ -63,6 +63,10 @@ sealed interface Rota {
     data class Medidas(val voltar: Rota) : Rota
     /** Novo registro (medidaId nulo) ou edicao. */
     data class RegistrarMedida(val medidaId: String?, val voltar: Rota) : Rota
+    /** RF15 — Fotos de progresso, novas fotos de um dia e comparacao entre duas datas. */
+    data class FotosProgresso(val voltar: Rota) : Rota
+    data class NovasFotos(val voltar: Rota) : Rota
+    data class CompararDatas(val voltar: Rota) : Rota
     data object MeusExercicios : Rota
     data class EditarExercicio(val exercicioId: String) : Rota
 }
