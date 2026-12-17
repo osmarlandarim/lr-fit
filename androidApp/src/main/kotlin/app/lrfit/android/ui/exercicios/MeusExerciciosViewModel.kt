@@ -12,6 +12,7 @@ import app.lrfit.android.ui.ficha.de
 import app.lrfit.android.ui.treino.mensagemErro
 import app.lrfit.shared.domain.CadastroExercicio
 import app.lrfit.shared.domain.Exercicio
+import app.lrfit.shared.domain.Modalidade
 import app.lrfit.shared.treino.Exclusao
 import app.lrfit.shared.treino.TreinoRepositorio
 import kotlinx.coroutines.CancellationException
@@ -67,6 +68,12 @@ class MeusExerciciosViewModel(
             incrementoKg = incremento!!,
             descricao = n.descricao.trim().ifBlank { null },
             fotoPath = n.fotoAtual,
+            medida = if (original.cardio) original.medida else n.medida,
+            modalidade = when {
+                original.modalidade == Modalidade.CARDIO -> Modalidade.CARDIO
+                n.funcional -> Modalidade.FUNCIONAL
+                else -> Modalidade.MUSCULACAO
+            },
         )
         executar {
             val final = n.fotoNova?.let { alterado.copy(fotoPath = fotos.enviar(id, it)) } ?: alterado

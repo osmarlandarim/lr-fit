@@ -261,7 +261,7 @@ private fun Contadores(dados: DadosTreino, mes: YearMonth, meta: Int?) {
     val inicio = Datas.inicio(mes.atDay(1))
     val fim = Datas.inicio(mes.plusMonths(1).atDay(1))
     val doMes = dados.historico.filter { it.inicioMillis in inicio until fim }
-    val resumo = Evolucao.resumo(dados.historico, inicio, fim)
+    val resumo = Evolucao.resumo(dados.historico, inicio, fim, dados.catalogo.exercicios)
     val seguidas = Evolucao.semanasSeguidas(dados.historico, System.currentTimeMillis(), Datas.inicioDaSemana, minimo = meta ?: 1)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

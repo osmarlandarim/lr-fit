@@ -39,6 +39,21 @@ object Formatos {
     fun cardio(duracaoS: Int, distanciaKm: Double?): String =
         "${Cardio.minutos(duracaoS)} min" + (distanciaKm?.let { " · ${numero(it)} km" } ?: "")
 
-    /** Uma serie feita: cardio por tempo, o resto por carga e repeticoes. */
-    fun serie(s: Serie): String = s.duracaoS?.let { cardio(it, s.distanciaKm) } ?: cargaReps(s.pesoKg, s.reps)
+    /** Tempo de uma serie: 45 -> "45 s"; 90 -> "1 min 30 s"; 1200 -> "20 min". */
+    fun segundos(s: Int): String = when {
+        s < 60 -> "$s s"
+        s % 60 == 0 -> "${s / 60} min"
+        else -> "${s / 60} min ${s % 60} s"
+    }
+
+    /**
+     * Uma serie feita: cardio por tempo e distancia, funcional por tempo ("45 s") ou so
+     * repeticoes ("15 reps"), o resto por carga e repeticoes.
+     */
+    fun serie(s: Serie): String = when {
+        s.duracaoS != null && s.distanciaKm != null -> cardio(s.duracaoS!!, s.distanciaKm)
+        s.duracaoS != null -> segundos(s.duracaoS!!)
+        s.pesoKg == 0.0 && s.reps > 0 -> "${s.reps} reps"
+        else -> cargaReps(s.pesoKg, s.reps)
+    }
 }

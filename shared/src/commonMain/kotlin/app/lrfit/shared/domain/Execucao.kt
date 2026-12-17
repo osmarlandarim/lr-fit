@@ -76,6 +76,6 @@ object Execucao {
         volumeKg = series.sumOf { it.volumeKg },
         recordes = series.count { it.recorde },
         musculos = MapaMuscular.calcular(series, catalogo),
-        cardioMillis = Cardio.tempoMillis(series),
+        cardioMillis = Cardio.tempoMillis(series, catalogo),
     )
 }

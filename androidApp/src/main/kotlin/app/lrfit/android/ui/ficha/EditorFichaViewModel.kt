@@ -11,6 +11,8 @@ import app.lrfit.android.ui.treino.mensagemErro
 import app.lrfit.shared.domain.CadastroExercicio
 import app.lrfit.shared.domain.Equipamento
 import app.lrfit.shared.domain.Exercicio
+import app.lrfit.shared.domain.Modalidade
+import app.lrfit.shared.domain.TipoMedida
 import app.lrfit.shared.domain.Ficha
 import app.lrfit.shared.domain.ItemTreino
 import app.lrfit.shared.domain.Treino
@@ -43,6 +45,10 @@ data class NovoExercicioUi(
     val incrementoTexto: String = Formatos.numero(CadastroExercicio.incrementoPadrao(Equipamento.HALTER)),
     /** RF16 — Como fazer (opcional). */
     val descricao: String = "",
+    /** Como anotar as series: carga e reps, so reps ou tempo. */
+    val medida: TipoMedida = TipoMedida.CARGA_REPS,
+    /** Aparece no filtro "Funcional". */
+    val funcional: Boolean = false,
     /** Foto ja salva no Storage (null = sem foto ou removida). */
     val fotoAtual: String? = null,
     /** Foto escolhida agora, arquivo no aparelho ainda nao enviado. */
@@ -67,6 +73,8 @@ fun NovoExercicioUi.comEquipamento(equipamento: Equipamento): NovoExercicioUi {
 /** Formulario a partir de um exercicio existente (edicao). */
 fun NovoExercicioUi.Companion.de(e: Exercicio) = NovoExercicioUi(
     nome = e.nome,
+    medida = e.medida,
+    funcional = e.funcional,
     musculoPrincipal = e.musculoPrincipal,
     secundarios = e.musculosSecundarios.toSet(),
     equipamento = e.equipamento,
@@ -160,6 +168,8 @@ class EditorFichaViewModel(
                         equipamento = n.equipamento,
                         incrementoKg = incremento!!,
                         descricao = n.descricao.trim().ifBlank { null },
+                        medida = n.medida,
+                        modalidade = if (n.funcional) Modalidade.FUNCIONAL else Modalidade.MUSCULACAO,
                     ),
                 )
                 aoCriar(comFoto(criado, n.fotoNova))

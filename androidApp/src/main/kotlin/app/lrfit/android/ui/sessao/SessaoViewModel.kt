@@ -14,6 +14,8 @@ import app.lrfit.android.ui.treino.mensagemErro
 import app.lrfit.shared.domain.BaseTreino
 import app.lrfit.shared.domain.Cardio
 import app.lrfit.shared.domain.Execucao
+import app.lrfit.shared.domain.Funcional
+import app.lrfit.shared.domain.TipoMedida
 import app.lrfit.shared.domain.ItemTreino
 import app.lrfit.shared.treino.Catalogo
 import app.lrfit.shared.domain.Serie
@@ -31,7 +33,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** Linha de uma serie. No cardio, [pesoTexto] guarda os minutos e [repsTexto] a distancia em km. */
+/**
+ * Linha de uma serie. No cardio, [pesoTexto] guarda os minutos e [repsTexto] a distancia em km;
+ * no funcional por tempo, [pesoTexto] guarda os segundos; no so repeticoes, vale [repsTexto].
+ */
 data class SerieUi(
     val numero: Int,
     val pesoTexto: String,
@@ -59,9 +64,11 @@ data class ExercicioUi(
     val series: List<SerieUi>,
     /** Nome do exercicio previsto como esta na ficha (RF01); nulo = nome do cadastro. */
     val nomeFicha: String? = null,
-    /** O exercicio feito e cardio: tempo e distancia em vez de carga e repeticoes. */
-    val cardio: Boolean = false,
+    /** Como anotar as series do exercicio feito (carga e reps, so reps, tempo, cardio). */
+    val medida: TipoMedida = TipoMedida.CARGA_REPS,
 ) {
+    val cardio: Boolean get() = medida == TipoMedida.TEMPO_DISTANCIA
+
     val trocado: Boolean get() = previstoId != executadoId
 
     /** Nome do que esta sendo feito: o da ficha, ou o do exercicio que entrou na troca. */
@@ -104,9 +111,14 @@ data class SessaoUi(
             id = s.id,
             recorde = s.recorde,
         )
-        if (ex.cardio) {
-            val minutos = s.pesoTexto.trim().toIntOrNull() ?: return null
-            return Cardio.serie(base, minutos, Formatos.lerNumero(s.repsTexto))
+        when (ex.medida) {
+            TipoMedida.TEMPO_DISTANCIA -> {
+                val minutos = s.pesoTexto.trim().toIntOrNull() ?: return null
+                return Cardio.serie(base, minutos, Formatos.lerNumero(s.repsTexto))
+            }
+            TipoMedida.TEMPO -> return Funcional.serieTempo(base, s.pesoTexto.trim().toIntOrNull() ?: return null)
+            TipoMedida.REPS -> return Funcional.serieReps(base, s.repsTexto.toIntOrNull() ?: return null)
+            TipoMedida.CARGA_REPS -> Unit
         }
         val peso = Formatos.lerNumero(s.pesoTexto) ?: return null
         return base.copy(pesoKg = peso, reps = s.repsTexto.toIntOrNull() ?: 0)
@@ -193,8 +205,8 @@ class SessaoViewModel(
                     val salva = feitas.firstOrNull { it.numero == n }
                     val planejada = base.series.getOrNull(n - 1) ?: novaSerie(item, executado, n)
                     if (salva == null) planejada else planejada.copy(
-                        pesoTexto = textosDe(salva).first,
-                        repsTexto = textosDe(salva).second,
+                        pesoTexto = textosDe(salva, base.medida).first,
+                        repsTexto = textosDe(salva, base.medida).second,
                         feita = true,
                         id = salva.id,
                         feitaEmMillis = salva.feitaEmMillis,
@@ -213,8 +225,11 @@ class SessaoViewModel(
         cronometro.iniciarTreino(dados.nomeSessao(aberta), aberta.inicioMillis)
     }
 
-    fun alterarPeso(ex: Int, serie: Int, texto: String) =
-        editarSerie(ex, serie) { if (it.feita) it else it.copy(pesoTexto = texto) }
+    fun alterarPeso(ex: Int, serie: Int, texto: String) {
+        // Funcional por tempo: o campo e de segundos inteiros.
+        val tempo = _ui.value.exercicios[ex].medida == TipoMedida.TEMPO
+        editarSerie(ex, serie) { if (it.feita) it else it.copy(pesoTexto = if (tempo) texto.filter(Char::isDigit).take(4) else texto) }
+    }
 
     fun alterarReps(ex: Int, serie: Int, texto: String) {
         // No cardio o segundo campo e a distancia (com virgula).
@@ -225,9 +240,16 @@ class SessaoViewModel(
         }
     }
 
-    /** Botoes +/- de peso, usando o incremento do exercicio (RF04). No cardio, +/- 1 minuto. */
+    /** Botoes +/- de peso, usando o incremento do exercicio (RF04). No cardio, +/- 1 minuto; no funcional por tempo, +/- 5 s. */
     fun somarPeso(ex: Int, serie: Int, sinal: Int) {
         val exercicio = _ui.value.exercicios[ex]
+        if (exercicio.medida == TipoMedida.TEMPO) {
+            editarSerie(ex, serie) {
+                if (it.feita) it
+                else it.copy(pesoTexto = Funcional.ajustarSegundos(it.pesoTexto.trim().toIntOrNull() ?: 0, sinal).toString())
+            }
+            return
+        }
         if (exercicio.cardio) {
             editarSerie(ex, serie) {
                 if (it.feita) it
@@ -263,6 +285,7 @@ class SessaoViewModel(
 
     private fun marcar(ex: Int, indice: Int, exercicio: ExercicioUi, serie: SerieUi) {
         if (exercicio.cardio) return marcarCardio(ex, indice, exercicio, serie)
+        if (exercicio.medida != TipoMedida.CARGA_REPS) return marcarFuncional(ex, indice, exercicio, serie)
         val peso = Formatos.lerNumero(serie.pesoTexto)
         val reps = serie.repsTexto.toIntOrNull()
         if (peso == null || reps == null) {
@@ -307,6 +330,30 @@ class SessaoViewModel(
             km,
         )
         editarSerie(ex, indice) { it.copy(feita = true, feitaEmMillis = momento, recorde = false, pendente = true) }
+        salvar(ex, indice, nova)
+    }
+
+    /** Funcional por tempo ou so repeticoes: sem carga, entao sem recorde; com descanso. */
+    private fun marcarFuncional(ex: Int, indice: Int, exercicio: ExercicioUi, serie: SerieUi) {
+        val tempo = exercicio.medida == TipoMedida.TEMPO
+        val valor = (if (tempo) serie.pesoTexto else serie.repsTexto).trim().toIntOrNull()
+        val erro = if (tempo) Funcional.validarSegundos(valor) else Funcional.validarReps(valor)
+        if (erro != null) {
+            _ui.update { it.copy(erro = "Série ${serie.numero}: $erro") }
+            return
+        }
+        val momento = agora()
+        val base = Serie(
+            exercicioId = exercicio.executadoId,
+            numero = serie.numero,
+            pesoKg = 0.0,
+            reps = 0,
+            feitaEmMillis = momento,
+            exercicioPrevistoId = exercicio.previstoId.takeIf { exercicio.trocado },
+        )
+        val nova = if (tempo) Funcional.serieTempo(base, valor!!) else Funcional.serieReps(base, valor!!)
+        editarSerie(ex, indice) { it.copy(feita = true, feitaEmMillis = momento, recorde = false, pendente = true) }
+        iniciarDescanso(ex, indice)
         salvar(ex, indice, nova)
     }
 
@@ -401,11 +448,14 @@ class SessaoViewModel(
     /** Entra no fim da lista, com as series e repeticoes da ultima vez em que foi feito. */
     fun incluirExercicio(exercicioId: String) {
         val doHistorico = Sugestao.itemPeloHistorico(exercicioId, dados.historico)
-        // Cardio nunca feito: uma serie so (o padrao de 3 x 10-12 e de musculacao).
+        // Nunca feito: cardio e uma serie so, e o funcional por tempo nao usa o 10-12 de repeticoes.
         val semHistorico = UltimaCarga.buscar(dados.historico, exercicioId) == null
-        val item = if (Cardio.eh(dados.catalogo.exercicios[exercicioId]) && semHistorico) {
-            doHistorico.copy(series = 1, repsAlvo = null)
-        } else doHistorico
+        val item = when {
+            !semHistorico -> doHistorico
+            Cardio.eh(dados.catalogo.exercicios[exercicioId]) -> doHistorico.copy(series = 1, repsAlvo = null)
+            Funcional.medida(dados.catalogo.exercicios[exercicioId]) == TipoMedida.TEMPO -> doHistorico.copy(repsAlvo = null)
+            else -> doHistorico
+        }
         _ui.update { it.copy(exercicios = it.exercicios + montar(item, exercicioId), incluindo = false, erro = null) }
     }
 
@@ -443,6 +493,10 @@ class SessaoViewModel(
             } else if (e.cardio) {
                 val (minutos, km) = Cardio.preenchimento(origem, n)
                 atual.copy(pesoTexto = minutos.toString(), repsTexto = km?.let(Formatos::numero).orEmpty())
+            } else if (e.medida == TipoMedida.TEMPO) {
+                atual.copy(pesoTexto = Funcional.segundosIniciais(origem, n, e.repsAlvo).toString(), repsTexto = "")
+            } else if (e.medida == TipoMedida.REPS) {
+                atual.copy(pesoTexto = "0", repsTexto = Funcional.repsIniciais(origem, n, e.repsAlvo).toString())
             } else {
                 val (peso, reps) = Execucao.preenchimento(origem, n, e.repsAlvo, cargaAlvo)
                 atual.copy(pesoTexto = Formatos.numero(peso), repsTexto = reps.toString())
@@ -522,21 +576,36 @@ class SessaoViewModel(
         observacao = item.observacao,
         nomeFicha = item.nomeExibicao,
         series = (1..item.series.coerceAtLeast(1)).map { novaSerie(item, executadoId, it) },
-        cardio = Cardio.eh(dados.catalogo.exercicios[executadoId]),
+        medida = Funcional.medida(dados.catalogo.exercicios[executadoId]),
     )
 
     private fun novaSerie(item: ItemTreino, executadoId: String, numero: Int): SerieUi {
         val ultima = UltimaCarga.buscar(dados.historico, executadoId)
         // Serie desta posicao na ultima vez (ou a ultima feita), para o "Última:".
         val anterior = ultima?.series?.let { s -> s.firstOrNull { it.numero == numero } ?: s.lastOrNull() }
-        if (Cardio.eh(dados.catalogo.exercicios[executadoId])) {
-            val (minutos, km) = Cardio.preenchimento(ultima, numero)
-            return SerieUi(
+        when (Funcional.medida(dados.catalogo.exercicios[executadoId])) {
+            TipoMedida.TEMPO_DISTANCIA -> {
+                val (minutos, km) = Cardio.preenchimento(ultima, numero)
+                return SerieUi(
+                    numero = numero,
+                    pesoTexto = minutos.toString(),
+                    repsTexto = km?.let(Formatos::numero).orEmpty(),
+                    ultima = anterior?.takeIf { it.duracaoS != null }?.let(Formatos::serie),
+                )
+            }
+            TipoMedida.TEMPO -> return SerieUi(
                 numero = numero,
-                pesoTexto = minutos.toString(),
-                repsTexto = km?.let(Formatos::numero).orEmpty(),
+                pesoTexto = Funcional.segundosIniciais(ultima, numero, item.repsAlvo).toString(),
+                repsTexto = "",
                 ultima = anterior?.takeIf { it.duracaoS != null }?.let(Formatos::serie),
             )
+            TipoMedida.REPS -> return SerieUi(
+                numero = numero,
+                pesoTexto = "0",
+                repsTexto = Funcional.repsIniciais(ultima, numero, item.repsAlvo).toString(),
+                ultima = anterior?.takeIf { it.duracaoS == null }?.let(Formatos::serie),
+            )
+            TipoMedida.CARGA_REPS -> Unit
         }
         val cargaAlvo = item.cargaAlvoKg.takeIf { executadoId == item.exercicioId }
         val (peso, reps) = Execucao.preenchimento(ultima, numero, item.repsAlvo, cargaAlvo)
@@ -548,10 +617,12 @@ class SessaoViewModel(
         )
     }
 
-    /** Textos dos dois campos para uma serie ja gravada (cardio: minutos e km). */
-    private fun textosDe(s: Serie): Pair<String, String> =
-        s.duracaoS?.let { Cardio.minutos(it).toString() to s.distanciaKm?.let(Formatos::numero).orEmpty() }
-            ?: (Formatos.numero(s.pesoKg) to s.reps.toString())
+    /** Textos dos dois campos para uma serie ja gravada (cardio: minutos e km; funcional por tempo: segundos). */
+    private fun textosDe(s: Serie, medida: TipoMedida): Pair<String, String> {
+        val duracao = s.duracaoS ?: return Formatos.numero(s.pesoKg) to s.reps.toString()
+        return if (medida == TipoMedida.TEMPO) duracao.toString() to ""
+        else Cardio.minutos(duracao).toString() to s.distanciaKm?.let(Formatos::numero).orEmpty()
+    }
 
     private fun editarExercicio(ex: Int, transformar: (ExercicioUi) -> ExercicioUi) = _ui.update { s ->
         s.copy(exercicios = s.exercicios.mapIndexed { i, e -> if (i == ex) transformar(e) else e }, erro = null)

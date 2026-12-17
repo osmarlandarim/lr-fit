@@ -25,6 +25,22 @@ enum class VistaCorporal { FRENTE, COSTAS }
 @Serializable
 enum class Equipamento { BARRA, HALTER, MAQUINA, CABO, PESO_CORPORAL, KETTLEBELL, OUTRO }
 
+/** Como as series do exercicio sao anotadas. */
+@Serializable
+enum class TipoMedida {
+    /** Carga e repeticoes (musculacao). */
+    CARGA_REPS,
+    /** So repeticoes (peso do corpo: burpee, flexao). */
+    REPS,
+    /** Tempo em segundos (prancha, corda naval). */
+    TEMPO,
+    /** Tempo em minutos e distancia opcional (cardio). */
+    TEMPO_DISTANCIA,
+}
+
+@Serializable
+enum class Modalidade { MUSCULACAO, CARDIO, FUNCIONAL }
+
 @Serializable
 data class Exercicio(
     val id: String,
@@ -45,9 +61,16 @@ data class Exercicio(
     val fotoPath: String? = null,
     /** Outros nomes do exercicio (busca e importacao do PDF). */
     val sinonimos: List<String> = emptyList(),
+    val medida: TipoMedida = TipoMedida.CARGA_REPS,
+    val modalidade: Modalidade = Modalidade.MUSCULACAO,
 ) {
     /** Medido por tempo (e distancia), nao por carga x repeticoes. */
-    val cardio: Boolean get() = musculoPrincipal == Cardio.MUSCULO
+    val cardio: Boolean get() = musculoPrincipal == Cardio.MUSCULO || modalidade == Modalidade.CARDIO
+
+    val funcional: Boolean get() = modalidade == Modalidade.FUNCIONAL
+
+    /** Como anotar as series: cardio sempre por tempo e distancia. */
+    val medidaEfetiva: TipoMedida get() = if (cardio) TipoMedida.TEMPO_DISTANCIA else medida
 }
 
 /** Uma serie registrada (RF04/RF05). */

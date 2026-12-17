@@ -86,6 +86,7 @@ import app.lrfit.android.ui.auth.Mensagem
 import app.lrfit.android.ui.treino.DadosTreino
 import app.lrfit.android.ui.treino.TelaEscolherExercicio
 import app.lrfit.shared.domain.Execucao
+import app.lrfit.shared.domain.TipoMedida
 import kotlinx.coroutines.delay
 
 /** RF04 / RF05 / RF06 — Tela do treino em andamento. */
@@ -320,12 +321,23 @@ private fun CartaoExercicio(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     NomeComInfo(nome, MaterialTheme.typography.titleMedium, aoInfo)
-                    val detalhes = if (ex.cardio) {
-                        "Cardio · tempo e distância (opcional)"
-                    } else listOfNotNull(
-                        "${ex.series.size} × ${ex.repsAlvo ?: "—"}",
-                        ex.descansoS?.let { "descanso ${it}s" },
-                    ).joinToString(" · ")
+                    val detalhes = when (ex.medida) {
+                        TipoMedida.TEMPO_DISTANCIA -> "Cardio · tempo e distância (opcional)"
+                        TipoMedida.TEMPO -> listOfNotNull(
+                            "${ex.series.size} × ${ex.repsAlvo ?: "tempo"}",
+                            "funcional",
+                            ex.descansoS?.let { "descanso ${it}s" },
+                        ).joinToString(" · ")
+                        TipoMedida.REPS -> listOfNotNull(
+                            "${ex.series.size} × ${ex.repsAlvo ?: "—"}",
+                            "peso do corpo",
+                            ex.descansoS?.let { "descanso ${it}s" },
+                        ).joinToString(" · ")
+                        TipoMedida.CARGA_REPS -> listOfNotNull(
+                            "${ex.series.size} × ${ex.repsAlvo ?: "—"}",
+                            ex.descansoS?.let { "descanso ${it}s" },
+                        ).joinToString(" · ")
+                    }
                     Text(detalhes, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (ex.trocado) {
                         Text("No lugar de $nomePrevisto", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
@@ -342,11 +354,11 @@ private fun CartaoExercicio(
                 }
             }
             HorizontalDivider()
-            CabecalhoSeries(ex.cardio)
+            CabecalhoSeries(ex.medida)
             ex.series.forEachIndexed { i, s ->
                 LinhaSerie(
                     s = s,
-                    cardio = ex.cardio,
+                    medida = ex.medida,
                     aoAlterarPeso = { aoAlterarPeso(i, it) },
                     aoAlterarReps = { aoAlterarReps(i, it) },
                     aoSomarPeso = { aoSomarPeso(i, it) },
@@ -367,7 +379,7 @@ private fun CartaoExercicio(
 @Composable
 private fun LinhaSerie(
     s: SerieUi,
-    cardio: Boolean,
+    medida: TipoMedida,
     aoAlterarPeso: (String) -> Unit,
     aoAlterarReps: (String) -> Unit,
     aoSomarPeso: (Int) -> Unit,
@@ -377,24 +389,34 @@ private fun LinhaSerie(
     Column {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("${s.numero}", style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, modifier = Modifier.width(34.dp))
-            Ajuste(
-                valor = s.pesoTexto,
-                rotulo = if (cardio) "minutos" else "peso",
-                decimal = !cardio,
-                habilitado = !s.feita,
-                aoMudar = aoAlterarPeso,
-                aoSomar = aoSomarPeso,
-                modifier = Modifier.weight(1.15f),
-            )
-            Ajuste(
-                valor = s.repsTexto,
-                rotulo = if (cardio) "distância" else "repetições",
-                decimal = cardio,
-                habilitado = !s.feita,
-                aoMudar = aoAlterarReps,
-                aoSomar = aoSomarReps,
-                modifier = Modifier.weight(1f),
-            )
+            val cardio = medida == TipoMedida.TEMPO_DISTANCIA
+            // Funcional: um campo so (segundos, ou repeticoes sem carga).
+            if (medida != TipoMedida.REPS) {
+                Ajuste(
+                    valor = s.pesoTexto,
+                    rotulo = when (medida) {
+                        TipoMedida.TEMPO_DISTANCIA -> "minutos"
+                        TipoMedida.TEMPO -> "segundos"
+                        else -> "peso"
+                    },
+                    decimal = medida == TipoMedida.CARGA_REPS,
+                    habilitado = !s.feita,
+                    aoMudar = aoAlterarPeso,
+                    aoSomar = aoSomarPeso,
+                    modifier = Modifier.weight(if (medida == TipoMedida.TEMPO) 2.15f else 1.15f),
+                )
+            }
+            if (medida != TipoMedida.TEMPO) {
+                Ajuste(
+                    valor = s.repsTexto,
+                    rotulo = if (cardio) "distância" else "repetições",
+                    decimal = cardio,
+                    habilitado = !s.feita,
+                    aoMudar = aoAlterarReps,
+                    aoSomar = aoSomarReps,
+                    modifier = Modifier.weight(if (medida == TipoMedida.REPS) 2.15f else 1f),
+                )
+            }
             FilledIconToggleButton(checked = s.feita, onCheckedChange = { aoMarcar() }) {
                 Icon(painterResource(R.drawable.ic_check), contentDescription = if (s.feita) "Desmarcar série" else "Marcar série como feita")
             }
@@ -420,13 +442,20 @@ private fun LinhaSerie(
 
 /** Titulos das colunas, alinhados com [LinhaSerie] (no lugar do rotulo dentro de cada campo). */
 @Composable
-private fun CabecalhoSeries(cardio: Boolean) {
+private fun CabecalhoSeries(medida: TipoMedida) {
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         val estilo = MaterialTheme.typography.labelMedium
         val cor = MaterialTheme.colorScheme.onSurfaceVariant
         Text("Série", style = estilo, color = cor, maxLines = 1, modifier = Modifier.width(34.dp))
-        Text(if (cardio) "Tempo (min)" else "Peso (kg)", style = estilo, color = cor, textAlign = TextAlign.Center, modifier = Modifier.weight(1.15f))
-        Text(if (cardio) "Distância (km)" else "Repetições", style = estilo, color = cor, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+        when (medida) {
+            TipoMedida.TEMPO -> Text("Tempo (s)", style = estilo, color = cor, textAlign = TextAlign.Center, modifier = Modifier.weight(2.15f))
+            TipoMedida.REPS -> Text("Repetições", style = estilo, color = cor, textAlign = TextAlign.Center, modifier = Modifier.weight(2.15f))
+            else -> {
+                val cardio = medida == TipoMedida.TEMPO_DISTANCIA
+                Text(if (cardio) "Tempo (min)" else "Peso (kg)", style = estilo, color = cor, textAlign = TextAlign.Center, modifier = Modifier.weight(1.15f))
+                Text(if (cardio) "Distância (km)" else "Repetições", style = estilo, color = cor, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+            }
+        }
         Spacer(Modifier.width(48.dp))
     }
 }

@@ -96,7 +96,7 @@ object Evolucao {
     )
 
     /** RF15 — Totais das sessoes iniciadas em [inicioMillis, fimMillis). */
-    fun resumo(historico: List<Sessao>, inicioMillis: Long, fimMillis: Long): ResumoPeriodo {
+    fun resumo(historico: List<Sessao>, inicioMillis: Long, fimMillis: Long, catalogo: Map<String, Exercicio> = emptyMap()): ResumoPeriodo {
         val sessoes = historico.filter { it.inicioMillis in inicioMillis until fimMillis }
         return ResumoPeriodo(
             treinos = sessoes.size,
@@ -104,7 +104,7 @@ object Evolucao {
             volumeKg = sessoes.sumOf { it.volumeTotalKg },
             recordes = sessoes.sumOf { s -> s.series.count { it.recorde } },
             duracaoMillis = sessoes.sumOf { s -> s.fimMillis?.let { (it - s.inicioMillis).coerceAtLeast(0) } ?: 0 },
-            cardioMillis = sessoes.sumOf { Cardio.tempoMillis(it.series) },
+            cardioMillis = sessoes.sumOf { Cardio.tempoMillis(it.series, catalogo) },
         )
     }
 
@@ -114,7 +114,22 @@ object Evolucao {
             .filter { desdeMillis == null || it.inicioMillis >= desdeMillis }
             .mapNotNull { s ->
                 val series = s.series.filter { it.exercicioId == exercicioId && it.duracaoS != null }
-                if (series.isEmpty()) null else Ponto(s.id, s.inicioMillis, Cardio.tempoMillis(series) / 60_000.0)
+                if (series.isEmpty()) null else Ponto(s.id, s.inicioMillis, series.sumOf { it.duracaoS ?: 0 } / 60.0)
+            }
+            .sortedBy { it.dataMillis }
+
+    /**
+     * Funcional sem carga: a melhor serie de cada treino, em repeticoes ([TipoMedida.REPS]) ou
+     * em segundos ([TipoMedida.TEMPO]).
+     */
+    fun melhorSerieSemCarga(historico: List<Sessao>, exercicioId: String, medida: TipoMedida, desdeMillis: Long? = null): List<Ponto> =
+        historico
+            .filter { desdeMillis == null || it.inicioMillis >= desdeMillis }
+            .mapNotNull { s ->
+                val valores = s.series.filter { it.exercicioId == exercicioId }.map {
+                    if (medida == TipoMedida.TEMPO) it.duracaoS ?: 0 else it.reps
+                }
+                valores.maxOrNull()?.takeIf { it > 0 }?.let { Ponto(s.id, s.inicioMillis, it.toDouble()) }
             }
             .sortedBy { it.dataMillis }
 

@@ -7,6 +7,7 @@ import androidx.compose.ui.Modifier
 import app.lrfit.android.ui.historico.Datas
 import app.lrfit.shared.domain.Calorias
 import app.lrfit.shared.domain.Cardio
+import app.lrfit.shared.domain.Exercicio
 import app.lrfit.shared.domain.Medida
 import app.lrfit.shared.domain.Sessao
 
@@ -15,9 +16,9 @@ fun pesoNoDia(medidas: List<Medida>, dataMillis: Long): Double? =
     Calorias.pesoEm(medidas, Datas.formatar(dataMillis, "yyyy-MM-dd"))
 
 /** Estimativa de calorias de uma sessao do historico. */
-fun caloriasDaSessao(sessao: Sessao, medidas: List<Medida>): Int? {
+fun caloriasDaSessao(sessao: Sessao, medidas: List<Medida>, catalogo: Map<String, Exercicio>): Int? {
     val fim = sessao.fimMillis ?: sessao.series.maxOfOrNull { it.feitaEmMillis } ?: return null
-    return Calorias.estimar(fim - sessao.inicioMillis, pesoNoDia(medidas, sessao.inicioMillis), Cardio.tempoMillis(sessao.series))
+    return Calorias.estimar(fim - sessao.inicioMillis, pesoNoDia(medidas, sessao.inicioMillis), Cardio.tempoMillis(sessao.series, catalogo))
 }
 
 fun textoCalorias(kcal: Int): String = "≈ " + "%,d".format(kcal).replace(',', '.') + " kcal"

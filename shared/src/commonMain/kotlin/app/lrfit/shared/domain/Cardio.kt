@@ -14,7 +14,7 @@ object Cardio {
     const val MINUTOS_MAXIMO = 300
     const val DISTANCIA_MAXIMA_KM = 300.0
 
-    fun eh(exercicio: Exercicio?): Boolean = exercicio?.musculoPrincipal == MUSCULO
+    fun eh(exercicio: Exercicio?): Boolean = exercicio?.cardio == true
 
     /** Minutos e km da serie [numero] da ultima vez (ou da ultima serie); sem historico, [MINUTOS_PADRAO]. */
     fun preenchimento(ultima: UltimaCarga.Resultado?, numero: Int): Pair<Int, Double?> {
@@ -42,8 +42,12 @@ object Cardio {
 
     fun minutos(duracaoS: Int): Int = (duracaoS + 30) / 60
 
-    /** Tempo total de cardio das series. */
-    fun tempoMillis(series: List<Serie>): Long = series.sumOf { (it.duracaoS ?: 0) * 1000L }
+    /**
+     * Tempo de cardio das series. O funcional por tempo (prancha, corda naval) tambem grava
+     * duracao, mas nao e cardio: o [catalogo] diz quais exercicios sao cardio.
+     */
+    fun tempoMillis(series: List<Serie>, catalogo: Map<String, Exercicio>): Long =
+        series.filter { catalogo[it.exercicioId]?.cardio ?: true }.sumOf { (it.duracaoS ?: 0) * 1000L }
 
     /** Distancia +/- passo de 0,1 km. */
     fun ajustarDistancia(km: Double, sinal: Int): Double =

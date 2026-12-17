@@ -31,7 +31,15 @@ import app.lrfit.android.ui.auth.BotaoPrincipal
 import app.lrfit.android.ui.auth.Mensagem
 import app.lrfit.android.ui.exercicios.CampoFotoAparelho
 import app.lrfit.shared.domain.Equipamento
+import app.lrfit.shared.domain.TipoMedida
 import app.lrfit.shared.treino.Catalogo
+
+/** Cardio (tempo e distancia) fica para os exercicios do catalogo. */
+internal val NOMES_MEDIDA = linkedMapOf(
+    TipoMedida.CARGA_REPS to "Carga e repetições",
+    TipoMedida.REPS to "Só repetições",
+    TipoMedida.TEMPO to "Tempo (segundos)",
+)
 
 internal val NOMES_EQUIPAMENTO = linkedMapOf(
     Equipamento.HALTER to "Halter",
@@ -143,7 +151,19 @@ fun FormularioExercicio(
                 }
             }
 
-            OutlinedTextField(
+            Text("Como anotar as séries", style = MaterialTheme.typography.titleSmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NOMES_MEDIDA.forEach { (m, nome) ->
+                    FilterChip(selected = ui.medida == m, onClick = { aoMudar { it.copy(medida = m) } }, label = { Text(nome) })
+                }
+            }
+            FilterChip(
+                selected = ui.funcional,
+                onClick = { aoMudar { it.copy(funcional = !it.funcional) } },
+                label = { Text("Exercício funcional") },
+            )
+
+            if (ui.medida == TipoMedida.CARGA_REPS) OutlinedTextField(
                 value = ui.incrementoTexto,
                 onValueChange = { t ->
                     if (t.length <= 5 && t.all { it.isDigit() || it == ',' || it == '.' }) {

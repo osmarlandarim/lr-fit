@@ -66,10 +66,16 @@ fun TelaEscolherExercicio(
     val musculos = remember(exercicios) {
         exercicios.map { it.musculoPrincipal }.distinct().sortedBy { catalogo.nomeMusculo(it) }
     }
+    val temFuncional = remember(exercicios) { exercicios.any { it.funcional } }
     val termo = normalizar(busca)
     val filtrados = exercicios.filter { e ->
-        (musculo == null || e.musculoPrincipal == musculo) &&
-            (termo.isEmpty() || normalizar(e.nome).contains(termo))
+        val doFiltro = when (musculo) {
+            null -> true
+            FILTRO_FUNCIONAL -> e.funcional
+            else -> e.musculoPrincipal == musculo
+        }
+        // A busca tambem acha pelos outros nomes ("abdominal" acha a prancha, "kb" o kettlebell).
+        doFiltro && (termo.isEmpty() || normalizar(e.nome).contains(termo) || e.sinonimos.any { normalizar(it).contains(termo) })
     }
 
     info?.let { id -> catalogo.exercicios[id]?.let { DetalheExercicio(it, catalogo) { info = null } } }
@@ -107,6 +113,15 @@ fun TelaEscolherExercicio(
                     item {
                         FilterChip(selected = musculo == null, onClick = { musculo = null }, label = { Text("Todos") })
                     }
+                    if (temFuncional) {
+                        item {
+                            FilterChip(
+                                selected = musculo == FILTRO_FUNCIONAL,
+                                onClick = { musculo = if (musculo == FILTRO_FUNCIONAL) null else FILTRO_FUNCIONAL },
+                                label = { Text("Funcional") },
+                            )
+                        }
+                    }
                     items(musculos) { id ->
                         FilterChip(
                             selected = musculo == id,
@@ -124,7 +139,7 @@ fun TelaEscolherExercicio(
                 )
                 if (aoCriar != null) {
                     Button(
-                        onClick = { aoCriar(busca, musculo) },
+                        onClick = { aoCriar(busca, musculo.takeIf { it != FILTRO_FUNCIONAL }) },
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                     ) {
                         Text(if (busca.isBlank()) "Criar exercício" else "Criar exercício \"${busca.trim()}\"")
@@ -152,7 +167,7 @@ fun TelaEscolherExercicio(
                 if (aoCriar != null && filtrados.isNotEmpty()) {
                     item {
                         TextButton(
-                            onClick = { aoCriar(busca, musculo) },
+                            onClick = { aoCriar(busca, musculo.takeIf { it != FILTRO_FUNCIONAL }) },
                             modifier = Modifier.fillMaxWidth().padding(16.dp),
                         ) {
                             Text("Não encontrou? Criar exercício")
@@ -166,3 +181,6 @@ fun TelaEscolherExercicio(
 
 private fun normalizar(texto: String): String =
     Normalizer.normalize(texto.trim().lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
+
+/** Valor do filtro que mostra os exercicios funcionais (de varios musculos). */
+private const val FILTRO_FUNCIONAL = "_funcional"

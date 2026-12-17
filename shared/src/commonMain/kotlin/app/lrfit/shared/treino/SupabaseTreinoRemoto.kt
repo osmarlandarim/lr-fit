@@ -1,9 +1,12 @@
 package app.lrfit.shared.treino
 
+import app.lrfit.shared.domain.Cardio
 import app.lrfit.shared.domain.Equipamento
 import app.lrfit.shared.domain.Exercicio
 import app.lrfit.shared.domain.Ficha
 import app.lrfit.shared.domain.ItemTreino
+import app.lrfit.shared.domain.TipoMedida
+import app.lrfit.shared.domain.Modalidade
 import app.lrfit.shared.domain.Musculo
 import app.lrfit.shared.domain.Serie
 import app.lrfit.shared.domain.Sessao
@@ -54,6 +57,8 @@ class SupabaseTreinoRemoto(private val supabase: SupabaseClient) : TreinoRemoto 
                     incrementoKg = exercicio.incrementoKg,
                     descricao = exercicio.descricao?.takeIf { it.isNotBlank() },
                     fotoPath = exercicio.fotoPath,
+                    medida = exercicio.medidaEfetiva.name.lowercase(),
+                    modalidade = modalidadeDe(exercicio),
                 ),
             ) { select() }
             .decodeSingle<ExercicioDto>()
@@ -69,9 +74,15 @@ class SupabaseTreinoRemoto(private val supabase: SupabaseClient) : TreinoRemoto 
                 incrementoKg = exercicio.incrementoKg,
                 descricao = exercicio.descricao?.takeIf { it.isNotBlank() },
                 fotoPath = exercicio.fotoPath,
+                medida = exercicio.medidaEfetiva.name.lowercase(),
+                modalidade = modalidadeDe(exercicio),
             ),
         ) { filter { eq("id", exercicio.id) } }
     }
+
+    /** Musculo "cardio" e sempre cardio; o resto segue o que a usuaria escolheu. */
+    private fun modalidadeDe(e: Exercicio): String =
+        (if (e.musculoPrincipal == Cardio.MUSCULO) Modalidade.CARDIO else e.modalidade).name.lowercase()
 
     override suspend fun exercicioEmUso(id: String): Boolean {
         val emSerie = supabase.from("serie")
@@ -282,6 +293,8 @@ internal data class ExercicioDto(
     val descricao: String? = null,
     @SerialName("foto_path") val fotoPath: String? = null,
     val sinonimos: List<String> = emptyList(),
+    val medida: String = "carga_reps",
+    val modalidade: String = "musculacao",
 ) {
     fun dominio() = Exercicio(
         id = id,
@@ -296,6 +309,8 @@ internal data class ExercicioDto(
         descricao = descricao,
         fotoPath = fotoPath,
         sinonimos = sinonimos,
+        medida = TipoMedida.entries.firstOrNull { it.name.equals(medida, ignoreCase = true) } ?: TipoMedida.CARGA_REPS,
+        modalidade = Modalidade.entries.firstOrNull { it.name.equals(modalidade, ignoreCase = true) } ?: Modalidade.MUSCULACAO,
     )
 }
 
@@ -308,6 +323,8 @@ internal data class ExercicioAlteradoDto(
     @SerialName("incremento_kg") val incrementoKg: Double,
     val descricao: String?,
     @SerialName("foto_path") val fotoPath: String?,
+    val medida: String,
+    val modalidade: String,
 )
 
 @Serializable
@@ -326,6 +343,8 @@ internal data class NovoExercicioDto(
     @SerialName("incremento_kg") val incrementoKg: Double,
     val descricao: String?,
     @SerialName("foto_path") val fotoPath: String?,
+    val medida: String,
+    val modalidade: String,
 )
 
 @Serializable
