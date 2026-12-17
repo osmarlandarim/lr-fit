@@ -195,7 +195,7 @@ fun TelaMontarTreino(
                                         "${item.series} × ${item.repsAlvo ?: "—"}",
                                         exercicio?.let { catalogo.nomeMusculo(it.musculoPrincipal) },
                                         exercicio?.equipamento?.takeIf { it != Equipamento.OUTRO }?.rotulo(),
-                                        ultima?.let { "última: ${Formatos.cargaReps(it.pesoKg, it.reps)}" },
+                                        ultima?.let { "última: " + Formatos.serie(it) },
                                     ).joinToString(" · "),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -65,6 +65,8 @@ object MapaMuscular {
         for (serie in series) {
             // Trocas (RF03) contam pelo exercicio executado.
             val exercicio = catalogo[serie.exercicioId] ?: continue
+            // Cardio nao e musculo da figura: fica de fora do mapa.
+            if (exercicio.cardio) continue
             soma(exercicio.musculoPrincipal, true, serie)
             exercicio.musculosSecundarios
                 .filter { it != exercicio.musculoPrincipal }

@@ -1,0 +1,3 @@
+-- Versao 2 -> 3: cardio (tempo e distancia na serie).
+ALTER TABLE serie_local ADD COLUMN duracao_s INTEGER;
+ALTER TABLE serie_local ADD COLUMN distancia_km REAL;

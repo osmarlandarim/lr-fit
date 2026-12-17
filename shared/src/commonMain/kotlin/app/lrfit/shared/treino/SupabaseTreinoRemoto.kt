@@ -226,6 +226,8 @@ class SupabaseTreinoRemoto(private val supabase: SupabaseClient) : TreinoRemoto 
                 reps = serie.reps,
                 feitaEm = instante(serie.feitaEmMillis),
                 recorde = serie.recorde,
+                duracaoS = serie.duracaoS,
+                distanciaKm = serie.distanciaKm,
             ),
         )
     }
@@ -247,7 +249,7 @@ class SupabaseTreinoRemoto(private val supabase: SupabaseClient) : TreinoRemoto 
         const val LIMITE_HISTORICO = 1000L
 
         private const val COLUNAS_SERIE =
-            "id,sessao_id,exercicio_id,exercicio_previsto_id,numero,peso_kg,reps,feita_em,recorde"
+            "id,sessao_id,exercicio_id,exercicio_previsto_id,numero,peso_kg,reps,feita_em,recorde,duracao_s,distancia_km"
 
         private fun instante(millis: Long): String = Instant.fromEpochMilliseconds(millis).toString()
         internal fun millis(iso: String): Long = Instant.parse(iso).toEpochMilliseconds()
@@ -451,6 +453,8 @@ internal data class SerieDto(
     val reps: Int,
     @SerialName("feita_em") val feitaEm: String,
     val recorde: Boolean = false,
+    @SerialName("duracao_s") val duracaoS: Int? = null,
+    @SerialName("distancia_km") val distanciaKm: Double? = null,
     val sessao: SessaoDto? = null,
 ) {
     fun dominio() = Serie(
@@ -462,6 +466,8 @@ internal data class SerieDto(
         exercicioPrevistoId = exercicioPrevistoId,
         id = id,
         recorde = recorde,
+        duracaoS = duracaoS,
+        distanciaKm = distanciaKm,
     )
 }
 
@@ -476,6 +482,8 @@ internal data class NovaSerieDto(
     val reps: Int,
     @SerialName("feita_em") val feitaEm: String,
     val recorde: Boolean,
+    @SerialName("duracao_s") val duracaoS: Int? = null,
+    @SerialName("distancia_km") val distanciaKm: Double? = null,
 )
 
 @Serializable

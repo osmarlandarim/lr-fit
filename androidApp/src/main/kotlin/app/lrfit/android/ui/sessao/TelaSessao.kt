@@ -114,7 +114,7 @@ fun TelaSessao(ui: SessaoUi, dados: DadosTreino, vm: SessaoViewModel, aoSair: ()
             detalhe = { e ->
                 when {
                     e.id == exercicio.previstoId -> "Voltar ao da ficha"
-                    else -> vm.ultimaCarga(e.id)?.series?.firstOrNull()?.let { "Última: ${Formatos.cargaReps(it.pesoKg, it.reps)}" }
+                    else -> vm.ultimaCarga(e.id)?.series?.firstOrNull()?.let { "Última: " + Formatos.serie(it) }
                 }
             },
         )
@@ -130,7 +130,7 @@ fun TelaSessao(ui: SessaoUi, dados: DadosTreino, vm: SessaoViewModel, aoSair: ()
             catalogo = dados.catalogo,
             aoEscolher = { vm.incluirExercicio(it.id) },
             aoVoltar = { vm.abrirInclusao(false) },
-            detalhe = { e -> vm.ultimaCarga(e.id)?.series?.firstOrNull()?.let { "Última: " + Formatos.cargaReps(it.pesoKg, it.reps) } },
+            detalhe = { e -> vm.ultimaCarga(e.id)?.series?.firstOrNull()?.let { "Última: " + Formatos.serie(it) } },
         )
         return
     }
@@ -320,7 +320,9 @@ private fun CartaoExercicio(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     NomeComInfo(nome, MaterialTheme.typography.titleMedium, aoInfo)
-                    val detalhes = listOfNotNull(
+                    val detalhes = if (ex.cardio) {
+                        "Cardio · tempo e distância (opcional)"
+                    } else listOfNotNull(
                         "${ex.series.size} × ${ex.repsAlvo ?: "—"}",
                         ex.descansoS?.let { "descanso ${it}s" },
                     ).joinToString(" · ")
@@ -340,10 +342,11 @@ private fun CartaoExercicio(
                 }
             }
             HorizontalDivider()
-            CabecalhoSeries()
+            CabecalhoSeries(ex.cardio)
             ex.series.forEachIndexed { i, s ->
                 LinhaSerie(
                     s = s,
+                    cardio = ex.cardio,
                     aoAlterarPeso = { aoAlterarPeso(i, it) },
                     aoAlterarReps = { aoAlterarReps(i, it) },
                     aoSomarPeso = { aoSomarPeso(i, it) },
@@ -364,6 +367,7 @@ private fun CartaoExercicio(
 @Composable
 private fun LinhaSerie(
     s: SerieUi,
+    cardio: Boolean,
     aoAlterarPeso: (String) -> Unit,
     aoAlterarReps: (String) -> Unit,
     aoSomarPeso: (Int) -> Unit,
@@ -375,8 +379,8 @@ private fun LinhaSerie(
             Text("${s.numero}", style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, modifier = Modifier.width(34.dp))
             Ajuste(
                 valor = s.pesoTexto,
-                rotulo = "peso",
-                decimal = true,
+                rotulo = if (cardio) "minutos" else "peso",
+                decimal = !cardio,
                 habilitado = !s.feita,
                 aoMudar = aoAlterarPeso,
                 aoSomar = aoSomarPeso,
@@ -384,8 +388,8 @@ private fun LinhaSerie(
             )
             Ajuste(
                 valor = s.repsTexto,
-                rotulo = "repetições",
-                decimal = false,
+                rotulo = if (cardio) "distância" else "repetições",
+                decimal = cardio,
                 habilitado = !s.feita,
                 aoMudar = aoAlterarReps,
                 aoSomar = aoSomarReps,
@@ -397,7 +401,7 @@ private fun LinhaSerie(
         }
         Row(Modifier.padding(start = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                s.ultima?.let { (kg, reps) -> "Última: ${Formatos.cargaReps(kg, reps)}" } ?: "Primeira vez",
+                s.ultima?.let { "Última: " + it } ?: "Primeira vez",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -416,13 +420,13 @@ private fun LinhaSerie(
 
 /** Titulos das colunas, alinhados com [LinhaSerie] (no lugar do rotulo dentro de cada campo). */
 @Composable
-private fun CabecalhoSeries() {
+private fun CabecalhoSeries(cardio: Boolean) {
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         val estilo = MaterialTheme.typography.labelMedium
         val cor = MaterialTheme.colorScheme.onSurfaceVariant
         Text("Série", style = estilo, color = cor, maxLines = 1, modifier = Modifier.width(34.dp))
-        Text("Peso (kg)", style = estilo, color = cor, textAlign = TextAlign.Center, modifier = Modifier.weight(1.15f))
-        Text("Repetições", style = estilo, color = cor, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+        Text(if (cardio) "Tempo (min)" else "Peso (kg)", style = estilo, color = cor, textAlign = TextAlign.Center, modifier = Modifier.weight(1.15f))
+        Text(if (cardio) "Distância (km)" else "Repetições", style = estilo, color = cor, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
         Spacer(Modifier.width(48.dp))
     }
 }

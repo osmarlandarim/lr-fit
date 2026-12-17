@@ -47,7 +47,7 @@ fun TelaResumo(
     /** Peso no dia do treino, para estimar as calorias (nulo = sem peso registrado). */
     pesoKg: Double?,
 ) {
-    val kcal = Calorias.estimar(resumo.duracaoMillis, pesoKg)
+    val kcal = Calorias.estimar(resumo.duracaoMillis, pesoKg, resumo.cardioMillis)
     BackHandler(onBack = aoConcluir)
     Scaffold(
         topBar = {
@@ -101,6 +101,9 @@ fun TelaResumo(
                         Numero("Recordes", resumo.recordes.toString(), Modifier.weight(1f))
                     }
                 }
+            }
+            if (resumo.cardioMillis > 0) {
+                item { Text("Cardio: " + Formatos.duracao(resumo.cardioMillis), style = MaterialTheme.typography.bodyLarge) }
             }
             item { NotaCalorias(kcal) }
             if (resumo.musculos.isNotEmpty()) {

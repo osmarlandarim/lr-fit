@@ -64,6 +64,8 @@ object Execucao {
         val volumeKg: Double,
         val recordes: Int,
         val musculos: List<MapaMuscular.Carga>,
+        /** Tempo de cardio (esteira, bicicleta...) dentro do treino. */
+        val cardioMillis: Long = 0,
     )
 
     /** RF06 / RF14 — Resumo mostrado ao finalizar. */
@@ -74,5 +76,6 @@ object Execucao {
         volumeKg = series.sumOf { it.volumeKg },
         recordes = series.count { it.recorde },
         musculos = MapaMuscular.calcular(series, catalogo),
+        cardioMillis = Cardio.tempoMillis(series),
     )
 }

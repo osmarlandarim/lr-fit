@@ -57,7 +57,7 @@ fun TelaDetalheSessao(
 ) {
     BackHandler(onBack = aoVoltar)
     val resumo = Execucao.resumo(sessao.series, sessao.inicioMillis, sessao.fimOuUltimaSerie(), dados.catalogo.exercicios)
-    val kcal = Calorias.estimar(resumo.duracaoMillis, pesoKg)
+    val kcal = Calorias.estimar(resumo.duracaoMillis, pesoKg, resumo.cardioMillis)
     // Exercicios na ordem em que foram feitos
     val porExercicio = sessao.series.sortedBy { it.feitaEmMillis }.groupBy { it.exercicioId }
     Scaffold(
@@ -111,6 +111,9 @@ fun TelaDetalheSessao(
                     Numero("Recordes", resumo.recordes.toString(), Modifier.weight(1f))
                 }
             }
+            if (resumo.cardioMillis > 0) {
+                item { Text("Cardio: " + Formatos.duracao(resumo.cardioMillis), style = MaterialTheme.typography.bodyLarge) }
+            }
             item { NotaCalorias(kcal) }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -141,7 +144,7 @@ fun TelaDetalheSessao(
                         series.forEachIndexed { i, s ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("${i + 1}", Modifier.width(28.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(Formatos.cargaReps(s.pesoKg, s.reps), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                                Text(Formatos.serie(s), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                                 if (s.recorde) {
                                     Icon(
                                         painterResource(R.drawable.ic_trofeu),

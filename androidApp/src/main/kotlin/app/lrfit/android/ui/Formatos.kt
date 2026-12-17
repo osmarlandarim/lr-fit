@@ -1,5 +1,7 @@
 package app.lrfit.android.ui
 
+import app.lrfit.shared.domain.Cardio
+import app.lrfit.shared.domain.Serie
 import java.util.Locale
 
 /** Formatacao em portugues usada nas telas. */
@@ -32,4 +34,11 @@ object Formatos {
 
     /** Carga da ultima vez: "25 kg × 10". */
     fun cargaReps(kg: Double, reps: Int): String = "${kg(kg)} × $reps"
+
+    /** Cardio: "20 min" ou "20 min · 2,5 km". */
+    fun cardio(duracaoS: Int, distanciaKm: Double?): String =
+        "${Cardio.minutos(duracaoS)} min" + (distanciaKm?.let { " · ${numero(it)} km" } ?: "")
+
+    /** Uma serie feita: cardio por tempo, o resto por carga e repeticoes. */
+    fun serie(s: Serie): String = s.duracaoS?.let { cardio(it, s.distanciaKm) } ?: cargaReps(s.pesoKg, s.reps)
 }

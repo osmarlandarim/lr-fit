@@ -129,6 +129,7 @@ class TreinoRepositorioOffline(
             q.inserirSerie(
                 id, sessaoId, serie.exercicioId, serie.exercicioPrevistoId, serie.numero.toLong(),
                 serie.pesoKg, serie.reps.toLong(), serie.feitaEmMillis, if (serie.recorde) 1L else 0L,
+                serie.duracaoS?.toLong(), serie.distanciaKm,
             )
         }
         aoMudar()
@@ -175,12 +176,16 @@ class TreinoRepositorioOffline(
                     if (enviada) q.marcarSerieRemovida(id) else q.apagarSerie(id)
                 }
                 for (s in m.alteradas) {
-                    q.atualizarSerie(s.numero.toLong(), s.pesoKg, s.reps.toLong(), if (s.recorde) 1L else 0L, s.id!!)
+                    q.atualizarSerie(
+                        s.numero.toLong(), s.pesoKg, s.reps.toLong(), if (s.recorde) 1L else 0L,
+                        s.duracaoS?.toLong(), s.distanciaKm, s.id!!,
+                    )
                 }
                 for (s in m.novas) {
                     q.inserirSerie(
                         s.id!!, sessaoId, s.exercicioId, s.exercicioPrevistoId, s.numero.toLong(),
                         s.pesoKg, s.reps.toLong(), s.feitaEmMillis, if (s.recorde) 1L else 0L,
+                        s.duracaoS?.toLong(), s.distanciaKm,
                     )
                 }
             }
@@ -287,4 +292,6 @@ internal fun Serie_local.dominio() = Serie(
     exercicioPrevistoId = exercicio_previsto_id,
     id = id,
     recorde = recorde == 1L,
+    duracaoS = duracao_s?.toInt(),
+    distanciaKm = distancia_km,
 )

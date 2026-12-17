@@ -41,15 +41,17 @@ import app.lrfit.android.ui.Formatos
 import app.lrfit.android.ui.perfil.CampoDecimal
 import app.lrfit.android.ui.treino.DadosTreino
 import app.lrfit.android.ui.treino.TelaEscolherExercicio
+import app.lrfit.shared.domain.Cardio
 import app.lrfit.shared.domain.CorrecaoSeries
 import app.lrfit.shared.domain.Serie
 import app.lrfit.shared.domain.Sessao
 import java.util.UUID
 
-/** Uma serie na tela, com o texto digitado nos campos. */
+/** Uma serie na tela, com o texto digitado nos campos. No cardio: [peso] = minutos, [reps] = km. */
 private data class Linha(val serie: Serie, val peso: String, val reps: String)
 
-private fun linhaDe(s: Serie) = Linha(s, Formatos.numero(s.pesoKg), s.reps.toString())
+private fun linhaDe(s: Serie) = s.duracaoS?.let { Linha(s, Cardio.minutos(it).toString(), s.distanciaKm?.let(Formatos::numero).orEmpty()) }
+    ?: Linha(s, Formatos.numero(s.pesoKg), s.reps.toString())
 
 /**
  * RF08 — Corrigir as series de um treino ja feito: carga e repeticoes, apagar uma serie lancada
@@ -72,6 +74,8 @@ fun TelaCorrigirSeries(
     var erroLocal by remember { mutableStateOf<String?>(null) }
     val mudou = linhas != iniciais
 
+    fun ehCardio(exercicioId: String) = Cardio.eh(dados.catalogo.exercicios[exercicioId])
+
     fun incluir(exercicioId: String, base: Serie?, previstoId: String?) {
         val series = linhas.map { it.serie }
         val nova = Serie(
@@ -82,20 +86,33 @@ fun TelaCorrigirSeries(
             feitaEmMillis = CorrecaoSeries.horarioNova(series, exercicioId, sessao.inicioMillis),
             exercicioPrevistoId = previstoId,
             id = UUID.randomUUID().toString(),
-        )
+        ).let { s ->
+            if (!ehCardio(exercicioId)) s
+            else Cardio.serie(s, base?.duracaoS?.let(Cardio::minutos) ?: Cardio.MINUTOS_PADRAO, base?.distanciaKm)
+        }
         linhas = (linhas + linhaDe(nova)).sortedBy { it.serie.feitaEmMillis }
         erroLocal = null
     }
 
     fun salvar() {
         val prontas = linhas.map { l ->
+            val nome = dados.catalogo.nomeExercicio(l.serie.exercicioId)
+            if (ehCardio(l.serie.exercicioId)) {
+                val minutos = l.peso.trim().toIntOrNull()
+                val km = l.reps.trim().takeIf { it.isNotEmpty() }?.let { Formatos.lerNumero(it) ?: -1.0 }
+                Cardio.validar(minutos, km)?.let { msg ->
+                    erroLocal = "$nome: $msg"
+                    return
+                }
+                return@map Cardio.serie(l.serie, minutos!!, km)
+            }
             val peso = Formatos.lerNumero(l.peso)
             val reps = l.reps.trim().toIntOrNull()
             CorrecaoSeries.validar(peso, reps)?.let { msg ->
-                erroLocal = dados.catalogo.nomeExercicio(l.serie.exercicioId) + ": " + msg
+                erroLocal = "$nome: $msg"
                 return
             }
-            l.serie.copy(pesoKg = peso!!, reps = reps!!)
+            l.serie.copy(pesoKg = peso!!, reps = reps!!, duracaoS = null, distanciaKm = null)
         }
         erroLocal = null
         aoSalvar(prontas)
@@ -197,19 +214,22 @@ fun TelaCorrigirSeries(
                         doExercicio.forEachIndexed { i, l ->
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("${i + 1}", Modifier.width(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                val cardio = ehCardio(exercicioId)
                                 CampoDecimal(
-                                    rotulo = "Carga",
+                                    rotulo = if (cardio) "Tempo" else "Carga",
                                     texto = l.peso,
                                     aoMudar = { t -> linhas = linhas.map { if (it.serie.id == l.serie.id) it.copy(peso = t) else it } },
-                                    sufixo = "kg",
+                                    sufixo = if (cardio) "min" else "kg",
+                                    decimal = !cardio,
                                     modifier = Modifier.weight(1f),
                                 )
                                 CampoDecimal(
-                                    rotulo = "Reps",
+                                    rotulo = if (cardio) "Distância" else "Reps",
                                     texto = l.reps,
                                     aoMudar = { t -> linhas = linhas.map { if (it.serie.id == l.serie.id) it.copy(reps = t) else it } },
-                                    decimal = false,
-                                    modifier = Modifier.weight(0.8f),
+                                    sufixo = if (cardio) "km" else null,
+                                    decimal = cardio,
+                                    modifier = Modifier.weight(if (cardio) 1f else 0.8f),
                                 )
                                 IconButton(onClick = { linhas = linhas.filter { it.serie.id != l.serie.id } }) {
                                     Icon(painterResource(R.drawable.ic_remover), contentDescription = "Apagar a série ${i + 1}")
@@ -219,7 +239,12 @@ fun TelaCorrigirSeries(
                         TextButton(
                             onClick = {
                                 val ultima = doExercicio.last()
-                                val base = ultima.serie.copy(
+                                val base = if (ehCardio(exercicioId)) {
+                                    ultima.serie.copy(
+                                        duracaoS = (ultima.peso.trim().toIntOrNull() ?: Cardio.MINUTOS_PADRAO) * 60,
+                                        distanciaKm = Formatos.lerNumero(ultima.reps),
+                                    )
+                                } else ultima.serie.copy(
                                     pesoKg = Formatos.lerNumero(ultima.peso) ?: ultima.serie.pesoKg,
                                     reps = ultima.reps.trim().toIntOrNull() ?: ultima.serie.reps,
                                 )

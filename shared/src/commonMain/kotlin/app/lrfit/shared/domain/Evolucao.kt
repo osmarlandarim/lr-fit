@@ -91,6 +91,8 @@ object Evolucao {
         val volumeKg: Double,
         val recordes: Int,
         val duracaoMillis: Long,
+        /** Tempo de cardio no periodo. */
+        val cardioMillis: Long = 0,
     )
 
     /** RF15 — Totais das sessoes iniciadas em [inicioMillis, fimMillis). */
@@ -102,8 +104,19 @@ object Evolucao {
             volumeKg = sessoes.sumOf { it.volumeTotalKg },
             recordes = sessoes.sumOf { s -> s.series.count { it.recorde } },
             duracaoMillis = sessoes.sumOf { s -> s.fimMillis?.let { (it - s.inicioMillis).coerceAtLeast(0) } ?: 0 },
+            cardioMillis = sessoes.sumOf { Cardio.tempoMillis(it.series) },
         )
     }
+
+    /** Cardio — minutos do exercicio em cada sessao, da mais antiga para a mais nova. */
+    fun minutosCardio(historico: List<Sessao>, exercicioId: String, desdeMillis: Long? = null): List<Ponto> =
+        historico
+            .filter { desdeMillis == null || it.inicioMillis >= desdeMillis }
+            .mapNotNull { s ->
+                val series = s.series.filter { it.exercicioId == exercicioId && it.duracaoS != null }
+                if (series.isEmpty()) null else Ponto(s.id, s.inicioMillis, Cardio.tempoMillis(series) / 60_000.0)
+            }
+            .sortedBy { it.dataMillis }
 
     /** Variacao percentual de [atual] sobre [anterior]; nulo quando nao ha base para comparar. */
     fun variacaoPct(atual: Double, anterior: Double): Double? =

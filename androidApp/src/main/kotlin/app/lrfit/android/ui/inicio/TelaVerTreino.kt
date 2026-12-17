@@ -115,7 +115,7 @@ fun TelaVerTreino(
                         ultima?.series?.let { series ->
                             Text(
                                 "Última vez (${Datas.formatar(ultima.dataMillis, "dd/MM")}): " +
-                                    series.joinToString(", ") { Formatos.cargaReps(it.pesoKg, it.reps) },
+                                    series.joinToString(", ") { Formatos.serie(it) },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

@@ -33,7 +33,10 @@ CREATE TABLE serie_local (
   recorde INTEGER NOT NULL DEFAULT 0,
   -- Serie desmarcada depois de enviada: sera apagada do Supabase e depois daqui.
   removida INTEGER NOT NULL DEFAULT 0,
-  enviada INTEGER NOT NULL DEFAULT 0
+  enviada INTEGER NOT NULL DEFAULT 0,
+  -- Cardio: tempo em segundos e distancia em km (carga e repeticoes ficam zeradas).
+  duracao_s INTEGER,
+  distancia_km REAL
 );
 
 CREATE INDEX serie_local_sessao ON serie_local (sessao_id);
@@ -99,8 +102,8 @@ WHERE usuario_id = ? AND fim IS NOT NULL AND versao_enviada = versao AND inicio 
 -- Series ----------------------------------------------------------------------------------
 
 inserirSerie:
-INSERT INTO serie_local (id, sessao_id, exercicio_id, exercicio_previsto_id, numero, peso_kg, reps, feita_em, recorde)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO serie_local (id, sessao_id, exercicio_id, exercicio_previsto_id, numero, peso_kg, reps, feita_em, recorde, duracao_s, distancia_km)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 seriesDaSessao:
 SELECT * FROM serie_local WHERE sessao_id = ? AND removida = 0 ORDER BY feita_em;
@@ -113,7 +116,7 @@ SELECT count(*) FROM serie_local WHERE (exercicio_id = :id OR exercicio_previsto
 
 -- RF08: serie corrigida depois do treino; volta a ser enviada.
 atualizarSerie:
-UPDATE serie_local SET numero = ?, peso_kg = ?, reps = ?, recorde = ?, enviada = 0 WHERE id = ?;
+UPDATE serie_local SET numero = ?, peso_kg = ?, reps = ?, recorde = ?, duracao_s = ?, distancia_km = ?, enviada = 0 WHERE id = ?;
 
 marcarSerieRemovida:
 UPDATE serie_local SET removida = 1 WHERE id = ?;

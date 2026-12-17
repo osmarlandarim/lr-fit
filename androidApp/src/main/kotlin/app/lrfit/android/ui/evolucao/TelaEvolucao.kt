@@ -48,6 +48,7 @@ import app.lrfit.android.ui.treino.DadosTreino
 import app.lrfit.shared.domain.CampoMedida
 import app.lrfit.shared.domain.Corpo
 import app.lrfit.shared.domain.Evolucao
+import app.lrfit.shared.domain.Cardio
 import app.lrfit.shared.domain.Medida
 import app.lrfit.android.ui.perfil.formatarMedida
 import app.lrfit.android.ui.perfil.formatarVariacao
@@ -163,6 +164,11 @@ private fun VisaoGeral(dados: DadosTreino, medidas: List<Medida>, aoAbrirExercic
                 Numero("Recordes", atual.recordes.toString(), Modifier.weight(1f))
             }
         }
+        if (atual.cardioMillis > 0) {
+            item {
+                Text("Cardio no mês: " + Formatos.duracao(atual.cardioMillis), style = MaterialTheme.typography.bodyMedium)
+            }
+        }
         val kcalMes = historico.filter { it.inicioMillis >= inicioMes }.mapNotNull { caloriasDaSessao(it, medidas) }
         if (kcalMes.isNotEmpty()) {
             item {
@@ -234,7 +240,7 @@ private fun VisaoGeral(dados: DadosTreino, medidas: List<Medida>, aoAbrirExercic
                         Icon(painterResource(R.drawable.ic_trofeu), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                     },
                     supportingContent = {
-                        Text("${Formatos.cargaReps(r.serie.pesoKg, r.serie.reps)} · ${Datas.formatar(r.dataMillis, "dd/MM/yyyy")}")
+                        Text("${Formatos.serie(r.serie)} · ${Datas.formatar(r.dataMillis, "dd/MM/yyyy")}")
                     },
                     modifier = Modifier.clickable { aoAbrirExercicio(r.serie.exercicioId) },
                 ) {
@@ -271,22 +277,25 @@ private fun DoExercicio(
     modifier: Modifier,
 ) {
     val historico = dados.historico
-    val pontos = remember(historico, exercicioId, metrica, periodo) {
-        Evolucao.pontos(historico, exercicioId, metrica, periodo.desdeMillis())
+    // Cardio: minutos por treino, sem carga nem recordes de carga.
+    val cardio = Cardio.eh(dados.catalogo.exercicios[exercicioId])
+    val pontos = remember(historico, exercicioId, metrica, periodo, cardio) {
+        if (cardio) Evolucao.minutosCardio(historico, exercicioId, periodo.desdeMillis())
+        else Evolucao.pontos(historico, exercicioId, metrica, periodo.desdeMillis())
     }
     var escolhido by rememberSaveable(exercicioId, metrica, periodo) { mutableStateOf(pontos.lastIndex.takeIf { it >= 0 }) }
-    val recordes = remember(historico, exercicioId) { Evolucao.recordes(historico, exercicioId) }
+    val recordes = remember(historico, exercicioId, cardio) { if (cardio) null else Evolucao.recordes(historico, exercicioId) }
     val sessoesDoExercicio = remember(historico, exercicioId) {
         historico.filter { s -> s.series.any { it.exercicioId == exercicioId } }
     }
-    fun formatar(v: Double) = if (metrica == Evolucao.Metrica.VOLUME) Formatos.kg(Math.round(v).toDouble()) else Formatos.kg(Math.round(v * 10) / 10.0)
+    fun formatar(v: Double) = if (cardio) "${Math.round(v)} min" else if (metrica == Evolucao.Metrica.VOLUME) Formatos.kg(Math.round(v).toDouble()) else Formatos.kg(Math.round(v * 10) / 10.0)
 
     LazyColumn(
         modifier = modifier,
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item {
+        if (!cardio) item {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Evolucao.Metrica.entries.forEach { m ->
                     FilterChip(selected = m == metrica, onClick = { aoMudarMetrica(m) }, label = { Text(m.rotulo()) })
@@ -302,7 +311,7 @@ private fun DoExercicio(
         }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(metrica.explicacao(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(if (cardio) "Minutos de cardio em cada treino." else metrica.explicacao(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 val p = escolhido?.let { pontos.getOrNull(it) }
                 if (pontos.isEmpty()) {
                     Text(
@@ -328,7 +337,7 @@ private fun DoExercicio(
                         formatarY = { Formatos.numero(Math.round(it * 10) / 10.0) },
                         selecionado = escolhido,
                         aoSelecionar = { escolhido = it },
-                        descricao = "${metrica.rotulo()} por treino: " +
+                        descricao = (if (cardio) "Minutos" else metrica.rotulo()) + " por treino: " +
                             pontos.joinToString { "${Datas.formatar(it.dataMillis, "dd/MM")} ${formatar(it.valor)}" },
                     )
                 }
@@ -356,10 +365,10 @@ private fun DoExercicio(
         item { Text("Treinos", style = MaterialTheme.typography.titleLarge) }
         items(sessoesDoExercicio, key = { it.id }) { s ->
             val series = s.series.filter { it.exercicioId == exercicioId }
-            val melhor = series.maxWith(compareBy({ it.pesoKg }, { it.reps }))
+            val melhor = series.maxWith(compareBy({ it.pesoKg }, { it.reps }, { it.duracaoS ?: 0 }))
             ListItem(
                 supportingContent = {
-                    Text(series.joinToString("  ") { Formatos.cargaReps(it.pesoKg, it.reps) }, maxLines = 2)
+                    Text(series.joinToString("  ") { Formatos.serie(it) }, maxLines = 2)
                 },
                 trailingContent = {
                     if (series.any { it.recorde }) {
@@ -368,7 +377,7 @@ private fun DoExercicio(
                 },
                 modifier = Modifier.clickable { aoAbrirSessao(s.id) },
             ) {
-                Text("${Datas.formatar(s.inicioMillis, "dd/MM/yyyy")} · melhor ${Formatos.cargaReps(melhor.pesoKg, melhor.reps)}")
+                Text("${Datas.formatar(s.inicioMillis, "dd/MM/yyyy")} · melhor ${Formatos.serie(melhor)}")
             }
             HorizontalDivider()
         }

@@ -45,7 +45,10 @@ data class Exercicio(
     val fotoPath: String? = null,
     /** Outros nomes do exercicio (busca e importacao do PDF). */
     val sinonimos: List<String> = emptyList(),
-)
+) {
+    /** Medido por tempo (e distancia), nao por carga x repeticoes. */
+    val cardio: Boolean get() = musculoPrincipal == Cardio.MUSCULO
+}
 
 /** Uma serie registrada (RF04/RF05). */
 @Serializable
@@ -61,6 +64,10 @@ data class Serie(
     val id: String? = null,
     /** A serie bateu algum recorde pessoal quando foi feita (RF04). */
     val recorde: Boolean = false,
+    /** Cardio: tempo em segundos (carga e repeticoes ficam zeradas). */
+    val duracaoS: Int? = null,
+    /** Cardio: distancia em km, quando informada. */
+    val distanciaKm: Double? = null,
 ) {
     val volumeKg: Double get() = pesoKg * reps
 }

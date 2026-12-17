@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import app.lrfit.android.ui.historico.Datas
 import app.lrfit.shared.domain.Calorias
+import app.lrfit.shared.domain.Cardio
 import app.lrfit.shared.domain.Medida
 import app.lrfit.shared.domain.Sessao
 
@@ -16,7 +17,7 @@ fun pesoNoDia(medidas: List<Medida>, dataMillis: Long): Double? =
 /** Estimativa de calorias de uma sessao do historico. */
 fun caloriasDaSessao(sessao: Sessao, medidas: List<Medida>): Int? {
     val fim = sessao.fimMillis ?: sessao.series.maxOfOrNull { it.feitaEmMillis } ?: return null
-    return Calorias.estimar(fim - sessao.inicioMillis, pesoNoDia(medidas, sessao.inicioMillis))
+    return Calorias.estimar(fim - sessao.inicioMillis, pesoNoDia(medidas, sessao.inicioMillis), Cardio.tempoMillis(sessao.series))
 }
 
 fun textoCalorias(kcal: Int): String = "≈ " + "%,d".format(kcal).replace(',', '.') + " kcal"
@@ -26,7 +27,7 @@ fun textoCalorias(kcal: Int): String = "≈ " + "%,d".format(kcal).replace(',', 
 fun NotaCalorias(kcal: Int?, modifier: Modifier = Modifier) {
     Text(
         if (kcal != null) {
-            "Calorias: estimativa pela duração do treino e pelo seu peso."
+            "Calorias: estimativa pela duração do treino (com o cardio contando mais) e pelo seu peso."
         } else {
             "Registre seu peso em Perfil › Medidas para ver a estimativa de calorias."
         },

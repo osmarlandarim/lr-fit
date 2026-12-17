@@ -230,7 +230,7 @@ private fun CartaoTreinoDoDia(treino: Treino, dados: DadosTreino, iniciando: Boo
                 Row(Modifier.fillMaxWidth()) {
                     Text(dados.catalogo.nomeItem(item), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                     Text(
-                        ultima?.let { "Última: ${Formatos.cargaReps(it.pesoKg, it.reps)}" } ?: "${item.series} × ${item.repsAlvo ?: "—"}",
+                        ultima?.let { "Última: " + Formatos.serie(it) } ?: "${item.series} × ${item.repsAlvo ?: "—"}",
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }

@@ -12,6 +12,7 @@ import app.lrfit.android.ui.historico.nomeSessao
 import app.lrfit.android.ui.treino.DadosTreino
 import app.lrfit.android.ui.treino.mensagemErro
 import app.lrfit.shared.domain.BaseTreino
+import app.lrfit.shared.domain.Cardio
 import app.lrfit.shared.domain.Execucao
 import app.lrfit.shared.domain.ItemTreino
 import app.lrfit.shared.treino.Catalogo
@@ -30,12 +31,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/** Linha de uma serie. No cardio, [pesoTexto] guarda os minutos e [repsTexto] a distancia em km. */
 data class SerieUi(
     val numero: Int,
     val pesoTexto: String,
     val repsTexto: String,
-    /** Peso e repeticoes desta serie na ultima vez (RF04). */
-    val ultima: Pair<Double, Int>?,
+    /** Esta serie na ultima vez (RF04), ja formatada: "25 kg × 10" ou "20 min · 2 km". */
+    val ultima: String?,
     val feita: Boolean = false,
     /** Id no banco; nulo se ainda nao foi salva. */
     val id: String? = null,
@@ -57,6 +59,8 @@ data class ExercicioUi(
     val series: List<SerieUi>,
     /** Nome do exercicio previsto como esta na ficha (RF01); nulo = nome do cadastro. */
     val nomeFicha: String? = null,
+    /** O exercicio feito e cardio: tempo e distancia em vez de carga e repeticoes. */
+    val cardio: Boolean = false,
 ) {
     val trocado: Boolean get() = previstoId != executadoId
 
@@ -90,17 +94,22 @@ data class SessaoUi(
 
     /** Serie do dominio a partir da linha da tela (nulo se o peso digitado for invalido). */
     fun serieDe(ex: ExercicioUi, s: SerieUi): Serie? {
-        val peso = Formatos.lerNumero(s.pesoTexto) ?: return null
-        return Serie(
+        val base = Serie(
             exercicioId = ex.executadoId,
             numero = s.numero,
-            pesoKg = peso,
-            reps = s.repsTexto.toIntOrNull() ?: 0,
+            pesoKg = 0.0,
+            reps = 0,
             feitaEmMillis = s.feitaEmMillis ?: 0,
             exercicioPrevistoId = ex.previstoId.takeIf { ex.trocado },
             id = s.id,
             recorde = s.recorde,
         )
+        if (ex.cardio) {
+            val minutos = s.pesoTexto.trim().toIntOrNull() ?: return null
+            return Cardio.serie(base, minutos, Formatos.lerNumero(s.repsTexto))
+        }
+        val peso = Formatos.lerNumero(s.pesoTexto) ?: return null
+        return base.copy(pesoKg = peso, reps = s.repsTexto.toIntOrNull() ?: 0)
     }
 }
 
@@ -184,8 +193,8 @@ class SessaoViewModel(
                     val salva = feitas.firstOrNull { it.numero == n }
                     val planejada = base.series.getOrNull(n - 1) ?: novaSerie(item, executado, n)
                     if (salva == null) planejada else planejada.copy(
-                        pesoTexto = Formatos.numero(salva.pesoKg),
-                        repsTexto = salva.reps.toString(),
+                        pesoTexto = textosDe(salva).first,
+                        repsTexto = textosDe(salva).second,
                         feita = true,
                         id = salva.id,
                         feitaEmMillis = salva.feitaEmMillis,
@@ -207,20 +216,42 @@ class SessaoViewModel(
     fun alterarPeso(ex: Int, serie: Int, texto: String) =
         editarSerie(ex, serie) { if (it.feita) it else it.copy(pesoTexto = texto) }
 
-    fun alterarReps(ex: Int, serie: Int, texto: String) =
-        editarSerie(ex, serie) { if (it.feita) it else it.copy(repsTexto = texto.filter(Char::isDigit).take(3)) }
+    fun alterarReps(ex: Int, serie: Int, texto: String) {
+        // No cardio o segundo campo e a distancia (com virgula).
+        val cardio = _ui.value.exercicios[ex].cardio
+        editarSerie(ex, serie) {
+            if (it.feita) it
+            else it.copy(repsTexto = if (cardio) texto.filter { c -> c.isDigit() || c == ',' || c == '.' }.take(6) else texto.filter(Char::isDigit).take(3))
+        }
+    }
 
-    /** Botoes +/- de peso, usando o incremento do exercicio (RF04). */
+    /** Botoes +/- de peso, usando o incremento do exercicio (RF04). No cardio, +/- 1 minuto. */
     fun somarPeso(ex: Int, serie: Int, sinal: Int) {
-        val incremento = dados.catalogo.exercicios[_ui.value.exercicios[ex].executadoId]?.incrementoKg ?: 2.5
+        val exercicio = _ui.value.exercicios[ex]
+        if (exercicio.cardio) {
+            editarSerie(ex, serie) {
+                if (it.feita) it
+                else it.copy(pesoTexto = ((it.pesoTexto.trim().toIntOrNull() ?: 0) + sinal).coerceIn(0, Cardio.MINUTOS_MAXIMO).toString())
+            }
+            return
+        }
+        val incremento = dados.catalogo.exercicios[exercicio.executadoId]?.incrementoKg ?: 2.5
         editarSerie(ex, serie) {
             if (it.feita) it
             else it.copy(pesoTexto = Formatos.numero(Execucao.ajustarPeso(Formatos.lerNumero(it.pesoTexto) ?: 0.0, sinal * incremento)))
         }
     }
 
-    fun somarReps(ex: Int, serie: Int, delta: Int) = editarSerie(ex, serie) {
-        if (it.feita) it else it.copy(repsTexto = Execucao.ajustarReps(it.repsTexto.toIntOrNull() ?: 0, delta).toString())
+    /** +/- repeticoes; no cardio, +/- 0,1 km. */
+    fun somarReps(ex: Int, serie: Int, delta: Int) {
+        val cardio = _ui.value.exercicios[ex].cardio
+        editarSerie(ex, serie) {
+            when {
+                it.feita -> it
+                cardio -> it.copy(repsTexto = Formatos.numero(Cardio.ajustarDistancia(Formatos.lerNumero(it.repsTexto) ?: 0.0, delta)))
+                else -> it.copy(repsTexto = Execucao.ajustarReps(it.repsTexto.toIntOrNull() ?: 0, delta).toString())
+            }
+        }
     }
 
     /** Marca a serie como feita (grava e inicia o descanso) ou desfaz a marcacao. */
@@ -231,6 +262,7 @@ class SessaoViewModel(
     }
 
     private fun marcar(ex: Int, indice: Int, exercicio: ExercicioUi, serie: SerieUi) {
+        if (exercicio.cardio) return marcarCardio(ex, indice, exercicio, serie)
         val peso = Formatos.lerNumero(serie.pesoTexto)
         val reps = serie.repsTexto.toIntOrNull()
         if (peso == null || reps == null) {
@@ -251,6 +283,31 @@ class SessaoViewModel(
         editarSerie(ex, indice) { it.copy(feita = true, feitaEmMillis = momento, recorde = recorde, pendente = true) }
         iniciarDescanso(ex, indice)
         salvar(ex, indice, nova.copy(recorde = recorde))
+    }
+
+    /** Cardio: grava tempo e distancia; sem recorde de carga e sem descanso. */
+    private fun marcarCardio(ex: Int, indice: Int, exercicio: ExercicioUi, serie: SerieUi) {
+        val minutos = serie.pesoTexto.trim().toIntOrNull()
+        val km = serie.repsTexto.trim().takeIf { it.isNotEmpty() }?.let { Formatos.lerNumero(it) ?: -1.0 }
+        Cardio.validar(minutos, km)?.let { msg ->
+            _ui.update { it.copy(erro = "Série ${serie.numero}: $msg") }
+            return
+        }
+        val momento = agora()
+        val nova = Cardio.serie(
+            Serie(
+                exercicioId = exercicio.executadoId,
+                numero = serie.numero,
+                pesoKg = 0.0,
+                reps = 0,
+                feitaEmMillis = momento,
+                exercicioPrevistoId = exercicio.previstoId.takeIf { exercicio.trocado },
+            ),
+            minutos!!,
+            km,
+        )
+        editarSerie(ex, indice) { it.copy(feita = true, feitaEmMillis = momento, recorde = false, pendente = true) }
+        salvar(ex, indice, nova)
     }
 
     private fun salvar(ex: Int, indice: Int, serie: Serie) {
@@ -343,7 +400,12 @@ class SessaoViewModel(
 
     /** Entra no fim da lista, com as series e repeticoes da ultima vez em que foi feito. */
     fun incluirExercicio(exercicioId: String) {
-        val item = Sugestao.itemPeloHistorico(exercicioId, dados.historico)
+        val doHistorico = Sugestao.itemPeloHistorico(exercicioId, dados.historico)
+        // Cardio nunca feito: uma serie so (o padrao de 3 x 10-12 e de musculacao).
+        val semHistorico = UltimaCarga.buscar(dados.historico, exercicioId) == null
+        val item = if (Cardio.eh(dados.catalogo.exercicios[exercicioId]) && semHistorico) {
+            doHistorico.copy(series = 1, repsAlvo = null)
+        } else doHistorico
         _ui.update { it.copy(exercicios = it.exercicios + montar(item, exercicioId), incluindo = false, erro = null) }
     }
 
@@ -378,6 +440,9 @@ class SessaoViewModel(
             val atual = e.series.getOrNull(n - 1) ?: novaSerie(item, e.executadoId, n)
             if (atual.feita) {
                 atual
+            } else if (e.cardio) {
+                val (minutos, km) = Cardio.preenchimento(origem, n)
+                atual.copy(pesoTexto = minutos.toString(), repsTexto = km?.let(Formatos::numero).orEmpty())
             } else {
                 val (peso, reps) = Execucao.preenchimento(origem, n, e.repsAlvo, cargaAlvo)
                 atual.copy(pesoTexto = Formatos.numero(peso), repsTexto = reps.toString())
@@ -457,19 +522,36 @@ class SessaoViewModel(
         observacao = item.observacao,
         nomeFicha = item.nomeExibicao,
         series = (1..item.series.coerceAtLeast(1)).map { novaSerie(item, executadoId, it) },
+        cardio = Cardio.eh(dados.catalogo.exercicios[executadoId]),
     )
 
     private fun novaSerie(item: ItemTreino, executadoId: String, numero: Int): SerieUi {
         val ultima = UltimaCarga.buscar(dados.historico, executadoId)
+        // Serie desta posicao na ultima vez (ou a ultima feita), para o "Última:".
+        val anterior = ultima?.series?.let { s -> s.firstOrNull { it.numero == numero } ?: s.lastOrNull() }
+        if (Cardio.eh(dados.catalogo.exercicios[executadoId])) {
+            val (minutos, km) = Cardio.preenchimento(ultima, numero)
+            return SerieUi(
+                numero = numero,
+                pesoTexto = minutos.toString(),
+                repsTexto = km?.let(Formatos::numero).orEmpty(),
+                ultima = anterior?.takeIf { it.duracaoS != null }?.let(Formatos::serie),
+            )
+        }
         val cargaAlvo = item.cargaAlvoKg.takeIf { executadoId == item.exercicioId }
         val (peso, reps) = Execucao.preenchimento(ultima, numero, item.repsAlvo, cargaAlvo)
         return SerieUi(
             numero = numero,
             pesoTexto = Formatos.numero(peso),
             repsTexto = reps.toString(),
-            ultima = UltimaCarga.sugestao(ultima, numero),
+            ultima = UltimaCarga.sugestao(ultima, numero)?.let { (kg, reps) -> Formatos.cargaReps(kg, reps) },
         )
     }
+
+    /** Textos dos dois campos para uma serie ja gravada (cardio: minutos e km). */
+    private fun textosDe(s: Serie): Pair<String, String> =
+        s.duracaoS?.let { Cardio.minutos(it).toString() to s.distanciaKm?.let(Formatos::numero).orEmpty() }
+            ?: (Formatos.numero(s.pesoKg) to s.reps.toString())
 
     private fun editarExercicio(ex: Int, transformar: (ExercicioUi) -> ExercicioUi) = _ui.update { s ->
         s.copy(exercicios = s.exercicios.mapIndexed { i, e -> if (i == ex) transformar(e) else e }, erro = null)
