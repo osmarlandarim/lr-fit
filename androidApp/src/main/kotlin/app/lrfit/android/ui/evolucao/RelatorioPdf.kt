@@ -134,7 +134,7 @@ object RelatorioPdf {
             fotos.porAngulo.forEach { (angulo, par) -> e.fotos(angulo.rotulo, curta(fotos.antes), curta(fotos.depois), par) }
         }
 
-        if (r.vazio) e.texto("Nenhum treino, medida ou foto no período.", e.secundario)
+        if (r.resumo.treinos == 0 && r.medidas.isEmpty() && fotos == null) e.texto("Nenhum treino no período.", e.secundario)
         e.fechar()
 
         val pasta = File(contexto.cacheDir, "compartilhar").apply { mkdirs() }

@@ -73,6 +73,8 @@ fun DialogoRelatorio(
     var deTexto by rememberSaveable { mutableStateOf(hoje.withDayOfMonth(1).toString()) }
     var ateTexto by rememberSaveable { mutableStateOf(hoje.toString()) }
     var comFotos by rememberSaveable { mutableStateOf(false) }
+    // Peso e medidas tambem sao do corpo: so entram se a usuaria marcar, como as fotos.
+    var comMedidas by rememberSaveable { mutableStateOf(false) }
     var comoImagem by rememberSaveable { mutableStateOf(false) }
     var gerando by rememberSaveable { mutableStateOf(false) }
     var erro by rememberSaveable { mutableStateOf<String?>(null) }
@@ -81,6 +83,7 @@ fun DialogoRelatorio(
     val invalido = de > ate
     val fotosNoPeriodo = fotos.filter { it.data in de.toString()..ate.toString() }
     val datasFotos = fotosNoPeriodo.map { it.data }.distinct().sorted()
+    val temMedidas = medidas.any { !it.vazia && it.data in de.toString()..ate.toString() }
 
     fun gerar() {
         gerando = true
@@ -88,7 +91,7 @@ fun DialogoRelatorio(
         escopo.launch {
             try {
                 val app = contexto.applicationContext as LrFitApp
-                val relatorio = withContext(Dispatchers.Default) {
+                val completo = withContext(Dispatchers.Default) {
                     RelatorioEvolucao.montar(
                         historico = dados.historico,
                         catalogo = dados.catalogo.exercicios,
@@ -101,6 +104,8 @@ fun DialogoRelatorio(
                         fimMillis = Datas.inicio(ate.plusDays(1)),
                     )
                 }
+                val incluirMedidas = comMedidas && temMedidas
+                val relatorio = if (incluirMedidas) completo else completo.copy(datasMedidas = null, medidas = emptyList())
                 val fotosPdf = if (comFotos && datasFotos.isNotEmpty()) {
                     val antes = datasFotos.first()
                     val depois = datasFotos.last()
@@ -112,7 +117,8 @@ fun DialogoRelatorio(
                     }.toMap()
                     RelatorioPdf.Fotos(antes, depois, porAngulo)
                 } else null
-                val pesos = Corpo.serie(medidas, CampoMedida.PESO, de.toString()).filter { it.first <= ate.toString() }
+                val pesos = if (!incluirMedidas) emptyList()
+                else Corpo.serie(medidas, CampoMedida.PESO, de.toString()).filter { it.first <= ate.toString() }
                 val arquivo = withContext(Dispatchers.IO) {
                     RelatorioPdf.gerar(contexto, relatorio, nome, pesos, fotosPdf, dados.catalogo::nomeExercicio)
                 }
@@ -139,7 +145,7 @@ fun DialogoRelatorio(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    "Treinos, frequência, peso e medidas, exercícios e recordes do período, para enviar à treinadora.",
+                    "Treinos, frequência, exercícios e recordes do período, para enviar à treinadora. Peso, medidas e fotos só vão se você marcar.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -159,6 +165,18 @@ fun DialogoRelatorio(
                 }
                 if (invalido) {
                     Text("A data inicial vem depois da final.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = comMedidas && temMedidas, onCheckedChange = { comMedidas = it }, enabled = temMedidas)
+                    Column {
+                        Text("Incluir peso e medidas")
+                        Text(
+                            if (temMedidas) "Do primeiro ao último registro do período, com a diferença."
+                            else "Sem medidas no período.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = comFotos && datasFotos.isNotEmpty(), onCheckedChange = { comFotos = it }, enabled = datasFotos.isNotEmpty())
