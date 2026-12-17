@@ -4,6 +4,7 @@ import android.app.Application
 import app.cash.sqldelight.driver.android.AndroidSqliteDriver
 import app.lrfit.android.descanso.CronometroTreino
 import app.lrfit.android.fotos.FotosAparelho
+import app.lrfit.android.relogio.PonteRelogio
 import app.lrfit.android.sync.SincronizacaoWorker
 import app.lrfit.shared.auth.AuthRepositorio
 import app.lrfit.shared.auth.SupabaseAuthRepositorio
@@ -69,6 +70,9 @@ class LrFitApp : Application() {
     /** Cronometro do treino e do descanso, compartilhado entre a tela e a notificacao. */
     val cronometro = CronometroTreino()
 
+    /** Relogio (Wear OS): recebe o treino em andamento e devolve as series marcadas no pulso. */
+    val relogio by lazy { PonteRelogio(this) }
+
     /** LGPD — Exclusao da conta: apaga o que o aparelho guarda da pessoa. */
     suspend fun apagarDadosLocais(usuarioId: String) = withContext(Dispatchers.IO) {
         banco.treinoQueries.apagarDadosDoUsuario(usuarioId)
@@ -80,6 +84,7 @@ class LrFitApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        relogio.iniciar()
         // Envia o que ficou pendente de um treino anterior (roda quando houver internet).
         SincronizacaoWorker.agendar(this)
     }

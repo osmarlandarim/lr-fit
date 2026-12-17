@@ -24,4 +24,4 @@ rootProject.name = "lrfit"
 
 include(":shared")
 include(":androidApp")
-// include(":wearApp")  // Fase 2 (v1.1): app do Galaxy Watch
+include(":wearApp") // App do Galaxy Watch (Wear OS)

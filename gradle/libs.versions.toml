@@ -14,6 +14,11 @@ credentials = "1.5.0"
 googleId = "1.1.1"
 pdfbox = "2.0.32"
 pdfboxAndroid = "2.0.27.0"
+wearCompose = "1.7.2"
+playServicesWearable = "20.0.1"
+
+# Relogio (Wear OS 3+)
+wearMinSdk = "30"
 
 # SDK do Android
 compileSdk = "37"
@@ -21,6 +26,10 @@ minSdk = "26"
 targetSdk = "37"
 
 [libraries]
+play-services-wearable = { group = "com.google.android.gms", name = "play-services-wearable", version.ref = "playServicesWearable" }
+kotlinx-coroutines-play-services = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-play-services", version.ref = "coroutines" }
+wear-compose-material3 = { group = "androidx.wear.compose", name = "compose-material3", version.ref = "wearCompose" }
+wear-compose-foundation = { group = "androidx.wear.compose", name = "compose-foundation", version.ref = "wearCompose" }
 pdfbox = { group = "org.apache.pdfbox", name = "pdfbox", version.ref = "pdfbox" }
 pdfbox-android = { group = "com.tom-roush", name = "pdfbox-android", version.ref = "pdfboxAndroid" }
 androidx-credentials = { group = "androidx.credentials", name = "credentials", version.ref = "credentials" }

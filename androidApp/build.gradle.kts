@@ -57,6 +57,8 @@ dependencies {
     implementation(libs.google.identity.googleid)
     // RF01 — Leitura do PDF da ficha no aparelho.
     implementation(libs.pdfbox.android)
+    // Relogio (Wear OS): treino em andamento pela Data Layer.
+    implementation(libs.play.services.wearable)
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)

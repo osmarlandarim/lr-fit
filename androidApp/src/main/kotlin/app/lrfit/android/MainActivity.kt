@@ -33,7 +33,7 @@ class MainActivity : ComponentActivity() {
     private val authViewModel: AuthViewModel by viewModels { AuthViewModel.fabrica(app.authRepositorio, app::apagarDadosLocais) }
     private val treinoViewModel: TreinoViewModel by viewModels { TreinoViewModel.fabrica(app.treinoRepositorio) }
     private val editorViewModel: EditorFichaViewModel by viewModels { EditorFichaViewModel.fabrica(app.treinoRepositorio, app.fotos) }
-    private val sessaoViewModel: SessaoViewModel by viewModels { SessaoViewModel.fabrica(app.treinoRepositorio, app.cronometro) }
+    private val sessaoViewModel: SessaoViewModel by viewModels { SessaoViewModel.fabrica(app.treinoRepositorio, app.cronometro, app.relogio) }
     private val perfilViewModel: PerfilViewModel by viewModels { PerfilViewModel.fabrica(app.perfilRepositorio) }
     private val meusExerciciosViewModel: MeusExerciciosViewModel by viewModels { MeusExerciciosViewModel.fabrica(app.treinoRepositorio, app.fotos) }
 

@@ -30,6 +30,12 @@ import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import app.lrfit.android.relogio.PonteRelogio
+import app.lrfit.shared.relogio.ComandoRelogio
+import app.lrfit.shared.relogio.EstadoRelogio
+import app.lrfit.shared.relogio.ExercicioRelogio
+import app.lrfit.shared.relogio.SerieRelogio
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -130,6 +136,8 @@ class SessaoViewModel(
     private val repositorio: TreinoRepositorio,
     /** Cronometro do treino e do descanso, compartilhado com a notificacao. */
     private val cronometro: CronometroTreino,
+    /** Relogio pareado (nulo nos testes). */
+    private val relogio: PonteRelogio? = null,
     private val agora: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
 
@@ -143,6 +151,62 @@ class SessaoViewModel(
 
     /** Gravacoes de series em andamento: finalizar espera todas terminarem. */
     private val gravacoes = mutableListOf<Job>()
+
+    init {
+        if (relogio != null) {
+            // O relogio espelha a tela: cada mudanca (serie, descanso) vai para o pulso.
+            viewModelScope.launch {
+                combine(_ui, cronometro.estado, ::estadoRelogio).collect { relogio.publicar(it) }
+            }
+            viewModelScope.launch { relogio.comandos.collect(::aplicarDoRelogio) }
+        }
+    }
+
+    private fun estadoRelogio(ui: SessaoUi, treino: TreinoAtivo?): EstadoRelogio {
+        if (ui.sessaoId == null || ui.resumo != null || ui.exercicios.isEmpty()) return EstadoRelogio()
+        return EstadoRelogio(
+            ativo = true,
+            treinoNome = ui.treinoNome,
+            inicioMillis = ui.inicioMillis,
+            exercicios = ui.exercicios.map { e ->
+                ExercicioRelogio(
+                    nome = e.nome(dados.catalogo),
+                    medida = e.medida,
+                    passo = when (e.medida) {
+                        TipoMedida.TEMPO -> Funcional.PASSO_S.toDouble()
+                        TipoMedida.TEMPO_DISTANCIA -> 1.0
+                        TipoMedida.REPS -> 0.0
+                        TipoMedida.CARGA_REPS -> dados.catalogo.exercicios[e.executadoId]?.incrementoKg ?: 2.5
+                    },
+                    series = e.series.map { SerieRelogio(it.numero, it.pesoTexto, it.repsTexto, it.feita, it.ultima) },
+                )
+            },
+            descansoFimMillis = treino?.descanso?.fimMillis,
+            descansoTotalS = treino?.descanso?.totalS,
+            proximo = treino?.descanso?.proximo,
+            aviso = ui.erro,
+        )
+    }
+
+    /** Acao feita no relogio: o mesmo que tocar na tela do celular. */
+    private fun aplicarDoRelogio(comando: ComandoRelogio) {
+        val ui = _ui.value
+        if (ui.sessaoId == null || ui.resumo != null) return
+        when (comando) {
+            is ComandoRelogio.Marcar -> {
+                val serie = ui.exercicios.getOrNull(comando.exercicio)?.series?.getOrNull(comando.serie) ?: return
+                if (serie.feita) return
+                editarSerie(comando.exercicio, comando.serie) { it.copy(pesoTexto = comando.valor1, repsTexto = comando.valor2) }
+                alternarFeita(comando.exercicio, comando.serie)
+            }
+            is ComandoRelogio.Desmarcar -> {
+                val serie = ui.exercicios.getOrNull(comando.exercicio)?.series?.getOrNull(comando.serie) ?: return
+                if (serie.feita) alternarFeita(comando.exercicio, comando.serie)
+            }
+            is ComandoRelogio.AjustarDescanso -> ajustarDescanso(comando.deltaS)
+            ComandoRelogio.PularDescanso -> pularDescanso()
+        }
+    }
 
     /** Comeca um treino da ficha. Chama [aoIniciar] quando a sessao foi criada no banco. */
     fun iniciar(treino: Treino, dados: DadosTreino, aoIniciar: () -> Unit) =
@@ -633,8 +697,8 @@ class SessaoViewModel(
     }
 
     companion object {
-        fun fabrica(repositorio: TreinoRepositorio, cronometro: CronometroTreino): ViewModelProvider.Factory = viewModelFactory {
-            initializer { SessaoViewModel(repositorio, cronometro) }
+        fun fabrica(repositorio: TreinoRepositorio, cronometro: CronometroTreino, relogio: PonteRelogio): ViewModelProvider.Factory = viewModelFactory {
+            initializer { SessaoViewModel(repositorio, cronometro, relogio) }
         }
     }
 }

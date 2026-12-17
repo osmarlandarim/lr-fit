@@ -1,0 +1,52 @@
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
+}
+
+/**
+ * App do relogio (Galaxy Watch, Wear OS 3+). Mesmo applicationId e mesma assinatura do app do
+ * celular: a Wearable Data Layer so conecta apps com o mesmo pacote e o mesmo certificado.
+ */
+android {
+    namespace = "app.lrfit.wear"
+    compileSdk {
+        version = release(libs.versions.compileSdk.get().toInt()) {
+            minorApiLevel = 1
+        }
+    }
+
+    defaultConfig {
+        applicationId = providers.gradleProperty("lrfit.applicationId").get()
+        minSdk = libs.versions.wearMinSdk.get().toInt()
+        targetSdk = libs.versions.targetSdk.get().toInt()
+        versionCode = 1
+        versionName = "0.1.0"
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix = ".debug"
+        }
+        release {
+            isMinifyEnabled = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+        }
+    }
+
+    buildFeatures {
+        compose = true
+    }
+}
+
+dependencies {
+    implementation(project(":shared"))
+
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.play.services.wearable)
+
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.compose.ui)
+    implementation(libs.wear.compose.material3)
+    implementation(libs.wear.compose.foundation)
+}
