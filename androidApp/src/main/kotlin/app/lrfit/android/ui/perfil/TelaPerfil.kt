@@ -53,6 +53,7 @@ import app.lrfit.shared.domain.Corpo
 import app.lrfit.shared.auth.EstadoSessao
 import app.lrfit.shared.perfil.PerfilRepositorio
 import java.time.LocalDate
+import app.lrfit.android.ui.musica.OpcaoMiniPlayer
 
 class AcoesPerfil(
     val aoEditar: () -> Unit,
@@ -234,6 +235,7 @@ private fun Conteudo(
             )
         }
         item { Linha("Unidade de peso", "Quilos (kg)", null) }
+        item { OpcaoMiniPlayer() }
 
         item { Secao("Conta") }
         item { Linha("E-mail", email, null) }

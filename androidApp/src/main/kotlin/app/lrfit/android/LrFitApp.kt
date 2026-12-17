@@ -4,6 +4,7 @@ import android.app.Application
 import app.cash.sqldelight.driver.android.AndroidSqliteDriver
 import app.lrfit.android.descanso.CronometroTreino
 import app.lrfit.android.fotos.FotosAparelho
+import app.lrfit.android.musica.ControleMusica
 import app.lrfit.android.relogio.PonteRelogio
 import app.lrfit.android.sync.SincronizacaoWorker
 import app.lrfit.shared.auth.AuthRepositorio
@@ -72,6 +73,9 @@ class LrFitApp : Application() {
 
     /** Relogio (Wear OS): recebe o treino em andamento e devolve as series marcadas no pulso. */
     val relogio by lazy { PonteRelogio(this) }
+
+    /** RF17 — Mini player da tela do treino (sessao de midia do app de musica). */
+    val musica by lazy { ControleMusica(this) }
 
     /** LGPD — Exclusao da conta: apaga o que o aparelho guarda da pessoa. */
     suspend fun apagarDadosLocais(usuarioId: String) = withContext(Dispatchers.IO) {

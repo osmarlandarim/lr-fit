@@ -8,6 +8,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.lrfit.android.descanso.Descanso
+import app.lrfit.android.ui.musica.BotaoAppMusica
+import app.lrfit.android.ui.musica.MiniPlayer
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -196,6 +198,7 @@ fun TelaSessao(ui: SessaoUi, dados: DadosTreino, vm: SessaoViewModel, aoSair: ()
                     IconButton(onClick = aoSair) { Icon(painterResource(R.drawable.ic_voltar), contentDescription = "Voltar ao início") }
                 },
                 actions = {
+                    BotaoAppMusica()
                     if (ui.finalizando) {
                         CircularProgressIndicator(Modifier.padding(end = 16.dp).size(24.dp))
                     } else {
@@ -206,8 +209,12 @@ fun TelaSessao(ui: SessaoUi, dados: DadosTreino, vm: SessaoViewModel, aoSair: ()
         },
         bottomBar = {
             val descanso = treinoAtivo?.descanso
-            if (descanso != null) {
-                BarraDescanso(descanso, agora, aoAjustar = vm::ajustarDescanso, aoPular = vm::pularDescanso)
+            Column {
+                // RF17 — Mini player (se ligado no Perfil), acima da barra do descanso.
+                MiniPlayer(rodape = descanso == null)
+                if (descanso != null) {
+                    BarraDescanso(descanso, agora, aoAjustar = vm::ajustarDescanso, aoPular = vm::pularDescanso)
+                }
             }
         },
     ) { padding ->
