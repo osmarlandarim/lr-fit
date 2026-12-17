@@ -247,6 +247,8 @@ private fun Conteudo(
                 acoes.aoExportar.takeIf { !contaUi.exportando },
             )
         }
+        item { Secao("Sobre") }
+        item { Linha("Versão do app", textoVersao(), null) }
         item {
             TextButton(onClick = aoSair, modifier = Modifier.padding(horizontal = 8.dp)) {
                 Text("Sair da conta", color = MaterialTheme.colorScheme.error)
@@ -336,4 +338,15 @@ private fun juntar(itens: List<String>): String? = when (itens.size) {
     0 -> null
     1 -> itens[0]
     else -> itens.dropLast(1).joinToString(", ") + " e " + itens.last()
+}
+
+/** "0.2.0 · 17/12/2026 · 251e563" (+ "· teste" no app de teste): versao, data e commit do build. */
+private fun textoVersao(): String {
+    val data = app.lrfit.android.BuildConfig.DATA_COMMIT.split("-").takeIf { it.size == 3 }?.let { (a, m, d) -> "$d/$m/$a" }
+    return listOfNotNull(
+        app.lrfit.android.BuildConfig.VERSION_NAME,
+        data,
+        app.lrfit.android.BuildConfig.COMMIT.ifBlank { null },
+        "teste".takeIf { app.lrfit.android.BuildConfig.DEBUG },
+    ).joinToString(" · ")
 }

@@ -7,6 +7,10 @@ plugins {
  * App do relogio (Galaxy Watch, Wear OS 3+). Mesmo applicationId e mesma assinatura do app do
  * celular: a Wearable Data Layer so conecta apps com o mesmo pacote e o mesmo certificado.
  */
+/** Versao de gradle.properties (lrfit.versao) e o versionCode calculado dela. */
+val versaoApp = providers.gradleProperty("lrfit.versao").get()
+val codigoVersaoApp = versaoApp.split(".").map { it.toInt() }.let { (maior, menor, correcao) -> maior * 10000 + menor * 100 + correcao }
+
 android {
     namespace = "app.lrfit.wear"
     compileSdk {
@@ -19,8 +23,8 @@ android {
         applicationId = providers.gradleProperty("lrfit.applicationId").get()
         minSdk = libs.versions.wearMinSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = codigoVersaoApp
+        versionName = versaoApp
     }
 
     buildTypes {

@@ -3,6 +3,10 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+/** Versao de gradle.properties (lrfit.versao) e o versionCode calculado dela. */
+val versaoApp = providers.gradleProperty("lrfit.versao").get()
+val codigoVersaoApp = versaoApp.split(".").map { it.toInt() }.let { (maior, menor, correcao) -> maior * 10000 + menor * 100 + correcao }
+
 android {
     namespace = "app.lrfit.android"
     // Compose BOM 2026.12 exige compilar contra a API 37.1.
@@ -17,12 +21,19 @@ android {
         applicationId = providers.gradleProperty("lrfit.applicationId").get()
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = codigoVersaoApp
+        versionName = versaoApp
 
         buildConfigField("String", "SUPABASE_URL", "\"${providers.gradleProperty("lrfit.supabaseUrl").get()}\"")
         // Login com Google: ID do cliente OAuth "Aplicativo da Web" do Google Cloud (vazio = botao escondido).
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${providers.gradleProperty("lrfit.googleWebClientId").getOrElse("")}\"")
+        // Commit e data do commit de que o app foi gerado, para saber o que esta instalado.
+        val commit = providers.exec { commandLine("git", "rev-parse", "--short", "HEAD"); isIgnoreExitValue = true }
+            .standardOutput.asText.map { it.trim() }.getOrElse("")
+        val dataCommit = providers.exec { commandLine("git", "log", "-1", "--format=%cs"); isIgnoreExitValue = true }
+            .standardOutput.asText.map { it.trim() }.getOrElse("")
+        buildConfigField("String", "COMMIT", "\"$commit\"")
+        buildConfigField("String", "DATA_COMMIT", "\"$dataCommit\"")
         buildConfigField("String", "SUPABASE_KEY", "\"${providers.gradleProperty("lrfit.supabaseKey").get()}\"")
     }
 
