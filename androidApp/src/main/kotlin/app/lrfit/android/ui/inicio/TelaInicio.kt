@@ -53,6 +53,8 @@ class AcoesInicio(
     val aoContinuar: () -> Unit,
     /** RF02 — Treino pelo tipo do dia, sem usar a ficha. */
     val aoMontarTreino: () -> Unit,
+    /** Treino funcional montado pelo app (exercicios funcionais variados). */
+    val aoTreinoFuncional: () -> Unit,
 )
 
 /** Inicio do app logado: treino de hoje, demais treinos da ficha e treino em andamento. */
@@ -128,6 +130,7 @@ private fun Conteudo(dados: DadosTreino, pendentes: Long, iniciando: Boolean, er
 
         if (ficha == null) {
             if (aberta == null) item { CartaoTipoDoDia(acoes) }
+            if (aberta == null) item { CartaoFuncional(acoes) }
             item {
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -186,6 +189,7 @@ private fun Conteudo(dados: DadosTreino, pendentes: Long, iniciando: Boolean, er
             }
 
             if (aberta == null) item { CartaoTipoDoDia(acoes) }
+            if (aberta == null) item { CartaoFuncional(acoes) }
 
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -255,6 +259,23 @@ private fun CartaoTipoDoDia(acoes: AcoesInicio) {
                 Text("Treinar por tipo de dia", style = MaterialTheme.typography.titleMedium)
                 Text(
                     "Costas e bíceps, pernas, superiores… o app monta o treino com os seus exercícios.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Icon(painterResource(R.drawable.ic_proximo), contentDescription = null)
+        }
+    }
+}
+
+@Composable
+private fun CartaoFuncional(acoes: AcoesInicio) {
+    Card(onClick = acoes.aoTreinoFuncional, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Treino funcional", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Burpee, prancha, kettlebell… o app monta um treino funcional variado.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

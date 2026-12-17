@@ -1,5 +1,6 @@
 package app.lrfit.shared.domain
 
+import kotlin.random.Random
 import kotlinx.serialization.Serializable
 
 /** RF02 — Tipo de dia (ex.: "Costas e bíceps") com os musculos que ele trabalha. */
@@ -13,6 +14,8 @@ data class TipoDia(
     val musculos: List<String> = emptyList(),
     /** Criado pela usuaria (os padrao do app vem com usuario nulo). */
     val proprio: Boolean = false,
+    /** Tipo "Funcional": monta o treino com exercicios funcionais, nao pelos musculos. */
+    val funcional: Boolean = false,
 )
 
 /**
@@ -93,7 +96,61 @@ object Sugestao {
         return ItemTreino(
             exercicioId = exercicioId,
             series = ultima.size.coerceIn(1, 6),
-            repsAlvo = ultima.maxOf { it.reps }.toString(),
+            // Series por tempo nao tem repeticoes: sem alvo, em vez de "0".
+            repsAlvo = ultima.maxOf { it.reps }.takeIf { it > 0 }?.toString(),
+        )
+    }
+
+    /** Descanso curto do treino funcional. */
+    const val DESCANSO_FUNCIONAL_S = 30
+
+    /**
+     * Treino funcional: [quantidade] exercicios funcionais do catalogo (sem cardio), variando os
+     * musculos: um de cada musculo antes de repetir. A [semente] muda a combinacao a cada
+     * "Sugerir de novo"; a mesma semente da a mesma lista.
+     */
+    fun montarFuncional(
+        catalogo: Collection<Exercicio>,
+        historico: List<Sessao>,
+        quantidade: Int = QUANTIDADE_PADRAO,
+        semente: Int = 0,
+    ): List<ItemTreino> {
+        val aleatorio = Random(semente)
+        val porMusculo = catalogo
+            .filter { it.funcional && !it.arquivado && !it.cardio }
+            .sortedBy { it.id }
+            .groupBy { it.musculoPrincipal }
+            .toList()
+            .sortedBy { it.first }
+            .shuffled(aleatorio)
+            .map { (_, lista) -> lista.shuffled(aleatorio).toMutableList() }
+
+        val escolhidos = mutableListOf<Exercicio>()
+        while (escolhidos.size < quantidade && porMusculo.any { it.isNotEmpty() }) {
+            for (lista in porMusculo) {
+                if (escolhidos.size >= quantidade) break
+                if (lista.isNotEmpty()) escolhidos += lista.removeAt(0)
+            }
+        }
+        return escolhidos.map { itemFuncional(it, historico) }
+    }
+
+    /**
+     * Item de um exercicio funcional: series da ultima vez (ou 3), alvo conforme a medida
+     * (repeticoes, "30s" ou 10-12 com carga) e descanso de [DESCANSO_FUNCIONAL_S] segundos.
+     */
+    fun itemFuncional(exercicio: Exercicio, historico: List<Sessao>): ItemTreino {
+        val ultima = UltimaCarga.buscar(historico, exercicio.id)?.series.orEmpty()
+        val alvo = when (exercicio.medidaEfetiva) {
+            TipoMedida.TEMPO -> (ultima.mapNotNull { it.duracaoS }.maxOrNull() ?: Funcional.SEGUNDOS_PADRAO).let { "${it}s" }
+            TipoMedida.REPS -> ultima.maxOfOrNull { it.reps }?.takeIf { it > 0 }?.toString() ?: "12-15"
+            else -> ultima.maxOfOrNull { it.reps }?.takeIf { it > 0 }?.toString() ?: "10-12"
+        }
+        return ItemTreino(
+            exercicioId = exercicio.id,
+            series = if (ultima.isEmpty()) 3 else ultima.size.coerceIn(1, 6),
+            repsAlvo = alvo,
+            descansoS = DESCANSO_FUNCIONAL_S,
         )
     }
 }

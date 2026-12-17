@@ -81,7 +81,7 @@ fun TelaMontarTreino(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Treino por tipo de dia") },
+                title = { Text(if (ui.funcional) "Treino funcional" else "Treino por tipo de dia") },
                 navigationIcon = {
                     IconButton(onClick = aoVoltar) { Icon(painterResource(R.drawable.ic_voltar), contentDescription = "Voltar") }
                 },
@@ -111,11 +111,19 @@ fun TelaMontarTreino(
         ) {
             if (erro != null) item { Mensagem(erro, erro = true) }
 
-            item {
+            if (ui.funcional) item {
+                Text(
+                    "Exercícios funcionais variados, com descanso curto. Troque, reordene ou toque em " +
+                        "\"Sugerir de novo\" para outra combinação.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("O que vai treinar hoje?", style = MaterialTheme.typography.titleMedium)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        dados.catalogo.tiposDia.forEach { tipo ->
+                        // O funcional tem o seu proprio cartao no Inicio.
+                        dados.catalogo.tiposDia.filter { !it.funcional }.forEach { tipo ->
                             FilterChip(
                                 selected = ui.tipo?.id == tipo.id,
                                 onClick = { vm.escolherTipo(tipo, dados) },
@@ -157,7 +165,7 @@ fun TelaMontarTreino(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-            } else if (ui.musculos.isNotEmpty()) {
+            } else if (ui.funcional || ui.musculos.isNotEmpty()) {
                 item {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Quantos exercícios", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
@@ -173,7 +181,8 @@ fun TelaMontarTreino(
                 if (ui.itens.isEmpty()) {
                     item {
                         Text(
-                            "Nenhum exercício do catálogo para esses músculos. Adicione manualmente.",
+                            if (ui.funcional) "Nenhum exercício funcional no catálogo. Adicione manualmente."
+                            else "Nenhum exercício do catálogo para esses músculos. Adicione manualmente.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

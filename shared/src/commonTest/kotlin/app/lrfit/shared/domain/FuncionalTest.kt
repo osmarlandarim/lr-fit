@@ -106,4 +106,40 @@ class FuncionalTest {
         val historico = listOf(Sessao("s1", 0, series = listOf(serie("burpee", 1, reps = 10))))
         assertTrue(Execucao.recordes(serie("burpee", 1, reps = 20), historico, emptyList()).isEmpty())
     }
+
+    private val catalogoFuncional = listOf(
+        Exercicio("burpee", "Burpee", "quadriceps", medida = TipoMedida.REPS, modalidade = Modalidade.FUNCIONAL),
+        Exercicio("salto", "Agachamento com salto", "quadriceps", medida = TipoMedida.REPS, modalidade = Modalidade.FUNCIONAL),
+        Exercicio("prancha", "Prancha", "abdomen", medida = TipoMedida.TEMPO, modalidade = Modalidade.FUNCIONAL),
+        Exercicio("corda", "Corda naval", "deltoides", medida = TipoMedida.TEMPO, modalidade = Modalidade.FUNCIONAL),
+        Exercicio("swing", "Kettlebell swing", "gluteos", modalidade = Modalidade.FUNCIONAL),
+        Exercicio("velho", "Arquivado", "peitoral", modalidade = Modalidade.FUNCIONAL, arquivado = true),
+        Exercicio("esteira", "Esteira", Cardio.MUSCULO, medida = TipoMedida.TEMPO_DISTANCIA, modalidade = Modalidade.CARDIO),
+        Exercicio("supino", "Supino", "peitoral"),
+    )
+
+    @Test
+    fun treinoFuncionalSoComFuncionaisEVariandoMusculos() {
+        val itens = Sugestao.montarFuncional(catalogoFuncional, emptyList(), quantidade = 4, semente = 7)
+        val ids = itens.map { it.exercicioId }
+        assertEquals(4, ids.size)
+        assertTrue(ids.none { it in setOf("velho", "esteira", "supino") })
+        // 4 musculos diferentes antes de repetir quadriceps.
+        assertEquals(4, ids.map { id -> catalogoFuncional.first { it.id == id }.musculoPrincipal }.distinct().size)
+        assertEquals(itens, Sugestao.montarFuncional(catalogoFuncional, emptyList(), quantidade = 4, semente = 7))
+        // Pede mais do que existe: vem os 5 funcionais.
+        assertEquals(5, Sugestao.montarFuncional(catalogoFuncional, emptyList(), quantidade = 7, semente = 1).size)
+    }
+
+    @Test
+    fun itemFuncionalTemAlvoPelaMedidaEDescansoCurto() {
+        val porId = catalogoFuncional.associateBy { it.id }
+        assertEquals(ItemTreino("prancha", 3, "30s", descansoS = 30), Sugestao.itemFuncional(porId.getValue("prancha"), emptyList()))
+        assertEquals("12-15", Sugestao.itemFuncional(porId.getValue("burpee"), emptyList()).repsAlvo)
+        assertEquals("10-12", Sugestao.itemFuncional(porId.getValue("swing"), emptyList()).repsAlvo)
+        val historico = listOf(Sessao("s1", 0, series = listOf(serie("prancha", 1, duracaoS = 45), serie("prancha", 2, duracaoS = 40))))
+        assertEquals(ItemTreino("prancha", 2, "45s", descansoS = 30), Sugestao.itemFuncional(porId.getValue("prancha"), historico))
+        // Pelo historico, serie por tempo nao vira alvo "0".
+        assertNull(Sugestao.itemPeloHistorico("prancha", historico).repsAlvo)
+    }
 }

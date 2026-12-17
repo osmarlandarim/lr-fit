@@ -255,7 +255,16 @@ private fun Tela(rota: Rota, conta: EstadoSessao.Logado, vms: AppVms, escolhas: 
                 aoIniciar = { treino ->
                     if (dados != null) vms.sessao.iniciar(treino, dados) { irPara(Rota.Sessao) }
                 },
-                aoMontarTreino = { irPara(Rota.MontarTreino) },
+                aoMontarTreino = {
+                    vms.sugestao.abrirPorTipo()
+                    irPara(Rota.MontarTreino)
+                },
+                aoTreinoFuncional = {
+                    if (dados != null) {
+                        vms.sugestao.escolherFuncional(dados)
+                        irPara(Rota.MontarTreino)
+                    }
+                },
                 aoVerTreino = { treino -> treino.id?.let { irPara(Rota.VerTreino(it)) } },
                 aoImportarPdf = importarPdf,
                 aoContinuar = {

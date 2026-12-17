@@ -457,8 +457,9 @@ internal data class TipoDiaDto(
     val cor: String = "#888888",
     val musculos: List<String> = emptyList(),
     @SerialName("usuario_id") val usuarioId: String? = null,
+    val modalidade: String = "musculacao",
 ) {
-    fun dominio() = TipoDia(id, nome, cor, musculos, proprio = usuarioId != null)
+    fun dominio() = TipoDia(id, nome, cor, musculos, proprio = usuarioId != null, funcional = modalidade == "funcional")
 }
 
 @Serializable
