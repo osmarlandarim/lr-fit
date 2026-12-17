@@ -74,6 +74,23 @@ fun TelaEditarFicha(
             catalogo = catalogo,
             vm = vm,
             aoSalvar = { vm.salvarNovoExercicio(catalogo.exercicios.values.filter { !it.arquivado }, aoCriarExercicio) },
+            textoSalvar = if (ui.trocandoItem != null) "Salvar e trocar" else "Salvar e adicionar ao treino",
+        )
+        return
+    }
+
+    val trocandoItem = ui.trocandoItem
+    val itemTrocado = trocandoItem?.let { treino?.itens?.getOrNull(it) }
+    if (itemTrocado != null) {
+        val noTreino = treino?.itens.orEmpty().map { it.exercicioId }.toSet()
+        TelaEscolherExercicio(
+            titulo = "Trocar exercício",
+            subtitulo = "No lugar de " + catalogo.nomeItem(itemTrocado),
+            exercicios = catalogo.exercicios.values.filter { !it.arquivado && it.id !in noTreino }.sortedBy { it.nome.lowercase() },
+            catalogo = catalogo,
+            aoEscolher = { vm.trocarItem(trocandoItem, it, catalogo.exercicios[itemTrocado.exercicioId]) },
+            aoVoltar = { vm.abrirTrocaItem(null) },
+            aoCriar = vm::abrirNovoExercicio,
         )
         return
     }
@@ -193,6 +210,7 @@ fun TelaEditarFicha(
                         ultimo = i == treino.itens.lastIndex,
                         aoAlterar = { f -> vm.alterarItem(i, f) },
                         aoMover = { d -> vm.moverItem(i, d) },
+                        aoTrocar = { vm.abrirTrocaItem(i) },
                         aoRemover = { vm.removerItem(i) },
                     )
                 }
@@ -242,6 +260,7 @@ private fun CartaoItem(
     ultimo: Boolean,
     aoAlterar: ((ItemTreino) -> ItemTreino) -> Unit,
     aoMover: (Int) -> Unit,
+    aoTrocar: () -> Unit,
     aoRemover: () -> Unit,
 ) {
     Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
@@ -253,6 +272,9 @@ private fun CartaoItem(
                 }
                 IconButton(onClick = { aoMover(1) }, enabled = !ultimo) {
                     Icon(painterResource(R.drawable.ic_descer), contentDescription = "Mover para baixo")
+                }
+                IconButton(onClick = aoTrocar) {
+                    Icon(painterResource(R.drawable.ic_trocar), contentDescription = "Trocar exercício")
                 }
                 IconButton(onClick = aoRemover) {
                     Icon(painterResource(R.drawable.ic_remover), contentDescription = "Remover exercício")

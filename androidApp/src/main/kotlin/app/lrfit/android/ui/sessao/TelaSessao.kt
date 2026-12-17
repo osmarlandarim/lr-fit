@@ -71,6 +71,8 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Checkbox
 import androidx.compose.ui.semantics.Role
 import app.lrfit.shared.domain.Ficha
+import app.lrfit.shared.domain.Exercicio
+import app.lrfit.android.ui.ficha.FormularioExercicio
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -104,9 +106,25 @@ fun TelaSessao(
     dados: DadosTreino,
     vm: SessaoViewModel,
     aoSair: () -> Unit,
-    /** Ficha salva com um exercicio incluido durante o treino. */
+    /** Ficha salva com um exercicio incluido ou trocado durante o treino. */
     aoMudarFicha: (Ficha) -> Unit = {},
+    /** Exercicio criado durante o treino (entra no catalogo do app). */
+    aoCriarExercicio: (Exercicio) -> Unit = {},
 ) {
+    val novo = ui.novoExercicio
+    if (novo != null) {
+        FormularioExercicio(
+            titulo = "Novo exercício",
+            ui = novo,
+            catalogo = dados.catalogo,
+            aoMudar = vm::editarNovoExercicio,
+            textoSalvar = if (ui.trocando != null) "Salvar e trocar" else "Salvar e incluir no treino",
+            aoSalvar = { vm.salvarNovoExercicio(aoCriarExercicio, aoMudarFicha) },
+            aoVoltar = vm::fecharNovoExercicio,
+        )
+        return
+    }
+
     val trocando = ui.trocando
     if (trocando != null) {
         val exercicio = ui.exercicios[trocando]
@@ -119,13 +137,27 @@ fun TelaSessao(
         val outros = dados.catalogo.exercicios.values
             .filter { e -> !e.arquivado && e.id != exercicio.executadoId && alternativas.none { it.id == e.id } }
             .sortedBy { it.nome.lowercase() }
+        val daFicha = vm.podeTrocarNaFicha(trocando)
+        var naFicha by rememberSaveable { mutableStateOf(false) }
         TelaEscolherExercicio(
             titulo = "Trocar exercício",
             subtitulo = "No lugar de " + exercicio.nomePrevisto(dados.catalogo),
             exercicios = alternativas + outros,
             catalogo = dados.catalogo,
-            aoEscolher = { vm.trocar(trocando, it.id) },
+            aoEscolher = { vm.trocar(trocando, it.id, naFicha = daFicha && naFicha && !dados.offline, aoSalvarFicha = aoMudarFicha) },
             aoVoltar = { vm.abrirTroca(null) },
+            aoCriar = { busca, musculo -> vm.abrirNovoExercicio(busca, musculo, daFicha && naFicha) },
+            cabecalho = if (!daFicha) null else {
+                {
+                    OpcaoNaFicha(
+                        titulo = "Trocar também na ficha",
+                        descricao = "Nos próximos treinos, o escolhido entra no lugar de " + exercicio.nomePrevisto(dados.catalogo) + ".",
+                        marcado = naFicha && !dados.offline,
+                        ativo = !dados.offline,
+                        aoMudar = { naFicha = it },
+                    )
+                }
+            },
             detalhe = { e ->
                 when {
                     e.id == exercicio.previstoId -> "Voltar ao da ficha"
@@ -147,12 +179,14 @@ fun TelaSessao(
             catalogo = dados.catalogo,
             aoEscolher = { vm.incluirExercicio(it.id, naFicha = daFicha && naFicha && !dados.offline, aoSalvarFicha = aoMudarFicha) },
             aoVoltar = { vm.abrirInclusao(false) },
+            aoCriar = { busca, musculo -> vm.abrirNovoExercicio(busca, musculo, daFicha && naFicha) },
             cabecalho = if (!daFicha) null else {
                 {
-                    OpcaoIncluirNaFicha(
+                    OpcaoNaFicha(
+                        titulo = "Incluir também na ficha",
+                        descricao = "Fica no fim de ${ui.treinoNome} nos próximos treinos.",
                         marcado = naFicha && !dados.offline,
                         ativo = !dados.offline,
-                        treinoNome = ui.treinoNome,
                         aoMudar = { naFicha = it },
                     )
                 }
@@ -710,9 +744,9 @@ private fun OpcaoBase(titulo: String, detalhe: String, escolhida: Boolean, aoEsc
     }
 }
 
-/** Na tela de incluir exercicio: leva o exercicio tambem para o treino na ficha (desmarcado). */
+/** Nas telas de incluir e de trocar exercicio: leva a mudanca tambem para a ficha (desmarcado). */
 @Composable
-private fun OpcaoIncluirNaFicha(marcado: Boolean, ativo: Boolean, treinoNome: String, aoMudar: (Boolean) -> Unit) {
+private fun OpcaoNaFicha(titulo: String, descricao: String, marcado: Boolean, ativo: Boolean, aoMudar: (Boolean) -> Unit) {
     Row(
         Modifier.fillMaxWidth()
             .toggleable(value = marcado, enabled = ativo, role = Role.Checkbox, onValueChange = aoMudar)
@@ -721,9 +755,9 @@ private fun OpcaoIncluirNaFicha(marcado: Boolean, ativo: Boolean, treinoNome: St
     ) {
         Checkbox(checked = marcado, onCheckedChange = null, enabled = ativo)
         Column(Modifier.padding(start = 12.dp)) {
-            Text("Incluir também na ficha", style = MaterialTheme.typography.bodyLarge)
+            Text(titulo, style = MaterialTheme.typography.bodyLarge)
             Text(
-                if (ativo) "Fica no fim de $treinoNome nos próximos treinos." else "Precisa de internet. Sem ela, vale só para hoje.",
+                if (ativo) descricao else "Precisa de internet. Sem ela, vale só para hoje.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

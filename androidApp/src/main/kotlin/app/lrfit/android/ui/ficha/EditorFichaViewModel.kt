@@ -16,6 +16,8 @@ import app.lrfit.shared.domain.TipoMedida
 import app.lrfit.shared.domain.Ficha
 import app.lrfit.shared.domain.ItemTreino
 import app.lrfit.shared.domain.Treino
+import app.lrfit.shared.domain.Funcional
+import app.lrfit.shared.domain.trocadoPor
 import app.lrfit.shared.treino.TreinoRepositorio
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,6 +31,8 @@ data class EditorFichaUi(
     val treinoAtual: Int = 0,
     /** Tela de escolha de exercicio aberta para o treino atual. */
     val escolhendoExercicio: Boolean = false,
+    /** Exercicio do treino atual sendo trocado (indice); o escolhido entra na mesma posicao. */
+    val trocandoItem: Int? = null,
     /** Formulario de novo exercicio aberto (quando nao achou no catalogo). */
     val novoExercicio: NovoExercicioUi? = null,
     val salvando: Boolean = false,
@@ -123,6 +127,21 @@ class EditorFichaViewModel(
 
     fun abrirEscolhaExercicio(aberta: Boolean) = _ui.update { it.copy(escolhendoExercicio = aberta) }
 
+    fun abrirTrocaItem(indice: Int?) = _ui.update { it.copy(trocandoItem = indice) }
+
+    /**
+     * Troca o exercicio [indice] do treino atual por [novo], na mesma posicao, mantendo a
+     * prescricao quando os dois sao anotados do mesmo jeito ([ItemTreino.trocadoPor]).
+     */
+    fun trocarItem(indice: Int, novo: Exercicio, antigo: Exercicio?) {
+        editarTreino { t ->
+            t.copy(itens = t.itens.mapIndexed { i, item ->
+                if (i != indice) item else item.trocadoPor(novo.id, Funcional.medida(antigo) == Funcional.medida(novo), ItemTreino(novo.id))
+            })
+        }
+        _ui.update { it.copy(trocandoItem = null) }
+    }
+
     fun adicionarExercicio(exercicioId: String) {
         editarTreino { it.copy(itens = it.itens + ItemTreino(exercicioId)) }
         _ui.update { it.copy(escolhendoExercicio = false) }
@@ -159,22 +178,15 @@ class EditorFichaViewModel(
         _ui.update { s -> s.copy(novoExercicio = n.copy(salvando = true, erro = null)) }
         viewModelScope.launch {
             try {
-                val criado = repositorio.criarExercicio(
-                    Exercicio(
-                        id = "",
-                        nome = CadastroExercicio.normalizarNome(n.nome),
-                        musculoPrincipal = n.musculoPrincipal!!,
-                        musculosSecundarios = n.secundarios.filter { it != n.musculoPrincipal },
-                        equipamento = n.equipamento,
-                        incrementoKg = incremento!!,
-                        descricao = n.descricao.trim().ifBlank { null },
-                        medida = n.medida,
-                        modalidade = if (n.funcional) Modalidade.FUNCIONAL else Modalidade.MUSCULACAO,
-                    ),
-                )
-                aoCriar(comFoto(criado, n.fotoNova))
-                editarTreino { it.copy(itens = it.itens + ItemTreino(criado.id)) }
-                _ui.update { it.copy(novoExercicio = null, escolhendoExercicio = false) }
+                val criado = criarExercicioProprio(repositorio, fotos, n, incremento!!)
+                aoCriar(criado)
+                val troca = _ui.value.trocandoItem
+                if (troca != null) {
+                    trocarItem(troca, criado, existentes.firstOrNull { it.id == _ui.value.ficha.treinos.getOrNull(_ui.value.treinoAtual)?.itens?.getOrNull(troca)?.exercicioId })
+                } else {
+                    editarTreino { it.copy(itens = it.itens + ItemTreino(criado.id)) }
+                }
+                _ui.update { it.copy(novoExercicio = null, escolhendoExercicio = false, trocandoItem = null) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -183,19 +195,6 @@ class EditorFichaViewModel(
         }
     }
 
-    /** Envia a foto do aparelho, se escolhida; se falhar, o exercicio fica sem foto (da para pôr depois). */
-    private suspend fun comFoto(criado: Exercicio, arquivo: String?): Exercicio {
-        if (arquivo == null) return criado
-        return try {
-            val comFoto = criado.copy(fotoPath = fotos.enviar(criado.id, arquivo))
-            repositorio.atualizarExercicio(comFoto)
-            comFoto
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            criado
-        }
-    }
 
     fun alterarItem(indice: Int, transformar: (ItemTreino) -> ItemTreino) = editarTreino { t ->
         t.copy(itens = t.itens.mapIndexed { i, item -> if (i == indice) transformar(item) else item })
@@ -259,5 +258,41 @@ class EditorFichaViewModel(
         fun fabrica(repositorio: TreinoRepositorio, fotos: FotosAparelho): ViewModelProvider.Factory = viewModelFactory {
             initializer { EditorFichaViewModel(repositorio, fotos) }
         }
+    }
+}
+
+/**
+ * Grava o exercicio proprio do formulario [n] na conta da usuaria (usado no editor da ficha e
+ * no treino em andamento). A foto, se escolhida, vai depois; se falhar, fica sem foto.
+ */
+internal suspend fun criarExercicioProprio(
+    repositorio: TreinoRepositorio,
+    fotos: FotosAparelho?,
+    n: NovoExercicioUi,
+    incremento: Double,
+): Exercicio {
+    val criado = repositorio.criarExercicio(
+        Exercicio(
+            id = "",
+            nome = CadastroExercicio.normalizarNome(n.nome),
+            musculoPrincipal = n.musculoPrincipal!!,
+            musculosSecundarios = n.secundarios.filter { it != n.musculoPrincipal },
+            equipamento = n.equipamento,
+            incrementoKg = incremento,
+            descricao = n.descricao.trim().ifBlank { null },
+            medida = n.medida,
+            modalidade = if (n.funcional) Modalidade.FUNCIONAL else Modalidade.MUSCULACAO,
+        ),
+    )
+    val arquivo = n.fotoNova ?: return criado
+    if (fotos == null) return criado
+    return try {
+        val comFoto = criado.copy(fotoPath = fotos.enviar(criado.id, arquivo))
+        repositorio.atualizarExercicio(comFoto)
+        comFoto
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        criado
     }
 }

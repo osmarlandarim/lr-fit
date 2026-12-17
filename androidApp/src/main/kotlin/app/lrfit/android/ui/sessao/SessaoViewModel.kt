@@ -21,6 +21,13 @@ import app.lrfit.shared.domain.TipoMedida
 import app.lrfit.shared.domain.Ficha
 import app.lrfit.shared.domain.ItemTreino
 import app.lrfit.shared.domain.comExercicio
+import app.lrfit.shared.domain.comTroca
+import app.lrfit.shared.domain.trocadoPor
+import app.lrfit.shared.domain.Exercicio
+import app.lrfit.shared.domain.CadastroExercicio
+import app.lrfit.android.fotos.FotosAparelho
+import app.lrfit.android.ui.ficha.NovoExercicioUi
+import app.lrfit.android.ui.ficha.criarExercicioProprio
 import app.lrfit.shared.treino.Catalogo
 import app.lrfit.shared.domain.Serie
 import app.lrfit.shared.domain.Sessao
@@ -106,6 +113,10 @@ data class SessaoUi(
     /** Aviso depois de incluir tambem na ficha (ou de nao conseguir). */
     val avisoFicha: String? = null,
     val avisoFichaErro: Boolean = false,
+    /** Formulario de exercicio novo (nao achou na busca de trocar ou incluir). */
+    val novoExercicio: NovoExercicioUi? = null,
+    /** O exercicio novo vai tambem para a ficha (opcao marcada na tela de onde veio). */
+    val novoNaFicha: Boolean = false,
     val iniciando: Boolean = false,
     val finalizando: Boolean = false,
     val erro: String? = null,
@@ -152,6 +163,8 @@ class SessaoViewModel(
     /** Relogio pareado (nulo nos testes). */
     private val relogio: PonteRelogio? = null,
     private val agora: () -> Long = System::currentTimeMillis,
+    /** Foto do exercicio criado no meio do treino (nulo nos testes). */
+    private val fotos: FotosAparelho? = null,
 ) : ViewModel() {
 
     private val _ui = MutableStateFlow(SessaoUi())
@@ -616,8 +629,16 @@ class SessaoViewModel(
 
     fun abrirTroca(ex: Int?) = _ui.update { it.copy(trocando = ex) }
 
-    /** Troca o exercicio so nesta sessao. Permitido enquanto nenhuma serie dele foi feita. */
-    fun trocar(ex: Int, novoId: String) {
+    /**
+     * Troca o exercicio nesta sessao (e, com [naFicha], tambem no treino da ficha). Permitido
+     * enquanto nenhuma serie dele foi feita.
+     */
+    fun trocar(ex: Int, novoId: String, naFicha: Boolean = false, aoSalvarFicha: (Ficha) -> Unit = {}) {
+        val antes = _ui.value.exercicios.getOrNull(ex) ?: return
+        if (antes.series.any { it.feita }) {
+            _ui.update { it.copy(trocando = null) }
+            return
+        }
         editarExercicio(ex) { e ->
             if (e.series.any { it.feita }) return@editarExercicio e
             val item = ItemTreino(e.previstoId, e.series.size, e.repsAlvo, e.cargaAlvoKg.takeIf { novoId == e.previstoId }, e.descansoS, e.observacao, e.nomeFicha)
@@ -625,6 +646,83 @@ class SessaoViewModel(
             montar(item, novoId).let { if (base != null) aplicarBase(it, base) else it }
         }
         _ui.update { it.copy(trocando = null) }
+        if (naFicha && novoId != antes.previstoId) trocarNaFicha(antes.previstoId, novoId, aoSalvarFicha)
+    }
+
+    /** O exercicio [ex] esta no treino da ficha (nao foi incluido hoje). */
+    fun podeTrocarNaFicha(ex: Int): Boolean {
+        val previsto = _ui.value.exercicios.getOrNull(ex)?.previstoId ?: return false
+        val treinoId = _ui.value.treinoId ?: return false
+        return dados.ficha?.treinos?.firstOrNull { it.id == treinoId }?.itens?.any { it.exercicioId == previsto } == true
+    }
+
+    /**
+     * Na ficha, o exercicio novo entra no lugar do antigo, com as series, repeticoes e descanso
+     * do antigo (se for anotado do mesmo jeito; senao, a prescricao de quando se inclui). Nome
+     * da treinadora, carga alvo e observacao eram do exercicio antigo e nao vao.
+     */
+    private fun trocarNaFicha(antigoId: String, novoId: String, aoSalvarFicha: (Ficha) -> Unit) {
+        val treinoId = _ui.value.treinoId ?: return
+        val treinoNome = _ui.value.treinoNome
+        val ficha = dados.ficha ?: return
+        val antigo = ficha.treinos.firstOrNull { it.id == treinoId }?.itens?.firstOrNull { it.exercicioId == antigoId } ?: return
+        val mesmaMedida = Funcional.medida(dados.catalogo.exercicios[antigoId]) == Funcional.medida(dados.catalogo.exercicios[novoId])
+        val novo = antigo.trocadoPor(novoId, mesmaMedida, itemParaIncluir(novoId))
+        val nova = ficha.comTroca(treinoId, antigoId, novo) ?: return
+        gravarFicha(nova, aoSalvarFicha, "Trocado também na ficha ($treinoNome).", "trocar") {
+            // Na ficha o exercicio agora e o novo: no treino de hoje ele deixa de aparecer como troca.
+            _ui.update { s ->
+                s.copy(exercicios = s.exercicios.map { e ->
+                    if (e.previstoId == antigoId && e.executadoId == novoId) e.copy(previstoId = novoId, nomeFicha = null, observacao = null) else e
+                })
+            }
+        }
+    }
+
+    // --- Exercicio novo (nao achou na busca de trocar ou incluir) --------------------------
+
+    fun abrirNovoExercicio(nome: String, musculo: String?, naFicha: Boolean) = _ui.update {
+        it.copy(
+            novoExercicio = NovoExercicioUi(nome = CadastroExercicio.normalizarNome(nome), musculoPrincipal = musculo),
+            novoNaFicha = naFicha,
+        )
+    }
+
+    fun fecharNovoExercicio() = _ui.update { it.copy(novoExercicio = null) }
+
+    fun editarNovoExercicio(transformar: (NovoExercicioUi) -> NovoExercicioUi) = _ui.update { s ->
+        s.copy(novoExercicio = s.novoExercicio?.let { transformar(it).copy(erro = null) })
+    }
+
+    /**
+     * Grava o exercicio na conta e ja coloca no treino: no lugar do que estava sendo trocado,
+     * ou no fim (incluir). [aoCriar] poe no catalogo do app.
+     */
+    fun salvarNovoExercicio(aoCriar: (Exercicio) -> Unit, aoSalvarFicha: (Ficha) -> Unit) {
+        val n = _ui.value.novoExercicio ?: return
+        val incremento = Formatos.lerNumero(n.incrementoTexto)
+        val existentes = dados.catalogo.exercicios.values.filter { !it.arquivado }
+        val erro = CadastroExercicio.validar(n.nome, n.musculoPrincipal, incremento, existentes)
+        if (erro != null) {
+            _ui.update { s -> s.copy(novoExercicio = s.novoExercicio?.copy(erro = erro)) }
+            return
+        }
+        _ui.update { s -> s.copy(novoExercicio = n.copy(salvando = true, erro = null)) }
+        viewModelScope.launch {
+            try {
+                val criado = criarExercicioProprio(repositorio, fotos, n, incremento!!)
+                dados = dados.copy(catalogo = dados.catalogo.copy(exercicios = dados.catalogo.exercicios + (criado.id to criado)))
+                aoCriar(criado)
+                val naFicha = _ui.value.novoNaFicha && !dados.offline
+                _ui.update { it.copy(novoExercicio = null) }
+                val troca = _ui.value.trocando
+                if (troca != null) trocar(troca, criado.id, naFicha, aoSalvarFicha) else incluirExercicio(criado.id, naFicha, aoSalvarFicha)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _ui.update { s -> s.copy(novoExercicio = s.novoExercicio?.copy(salvando = false, erro = mensagemErro(e))) }
+            }
+        }
     }
 
     // --- Incluir exercicio no treino em andamento ------------------------------------------
@@ -633,17 +731,22 @@ class SessaoViewModel(
 
     /** Entra no fim da lista, com as series e repeticoes da ultima vez em que foi feito. */
     fun incluirExercicio(exercicioId: String, naFicha: Boolean = false, aoSalvarFicha: (Ficha) -> Unit = {}) {
+        val item = itemParaIncluir(exercicioId)
+        _ui.update { it.copy(exercicios = it.exercicios + montar(item, exercicioId), incluindo = false, erro = null) }
+        if (naFicha) incluirNaFicha(item, aoSalvarFicha)
+    }
+
+    /** Series e repeticoes da ultima vez em que foi feito, ou o padrao para a forma de anotar. */
+    private fun itemParaIncluir(exercicioId: String): ItemTreino {
         val doHistorico = Sugestao.itemPeloHistorico(exercicioId, dados.historico)
         // Nunca feito: cardio e uma serie so, e o funcional por tempo nao usa o 10-12 de repeticoes.
         val semHistorico = UltimaCarga.buscar(dados.historico, exercicioId) == null
-        val item = when {
+        return when {
             !semHistorico -> doHistorico
             Cardio.eh(dados.catalogo.exercicios[exercicioId]) -> doHistorico.copy(series = 1, repsAlvo = null)
             Funcional.medida(dados.catalogo.exercicios[exercicioId]) == TipoMedida.TEMPO -> doHistorico.copy(repsAlvo = null)
             else -> doHistorico
         }
-        _ui.update { it.copy(exercicios = it.exercicios + montar(item, exercicioId), incluindo = false, erro = null) }
-        if (naFicha) incluirNaFicha(item, aoSalvarFicha)
     }
 
     /** O treino em andamento veio de um treino da ficha (so ai da para incluir na ficha). */
@@ -660,17 +763,23 @@ class SessaoViewModel(
         val treinoId = _ui.value.treinoId ?: return
         val treinoNome = _ui.value.treinoNome
         val nova = dados.ficha?.comExercicio(treinoId, item) ?: return
+        gravarFicha(nova, aoSalvarFicha, "Incluído também na ficha ($treinoNome).", "incluir")
+    }
+
+    /** Grava a ficha mudada durante o treino; se falhar, a mudanca vale so para o treino de hoje. */
+    private fun gravarFicha(nova: Ficha, aoSalvarFicha: (Ficha) -> Unit, aviso: String, acao: String, depois: () -> Unit = {}) {
         viewModelScope.launch {
             try {
                 val salva = repositorio.salvarFicha(nova)
                 dados = dados.copy(ficha = salva)
                 aoSalvarFicha(salva)
-                _ui.update { it.copy(avisoFicha = "Incluído também na ficha ($treinoNome).", avisoFichaErro = false) }
+                depois()
+                _ui.update { it.copy(avisoFicha = aviso, avisoFichaErro = false) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 _ui.update {
-                    it.copy(avisoFicha = "Não deu para incluir na ficha: " + mensagemErro(e) + " O exercício continua no treino de hoje.", avisoFichaErro = true)
+                    it.copy(avisoFicha = "Não deu para $acao na ficha: " + mensagemErro(e) + " A mudança vale só para o treino de hoje.", avisoFichaErro = true)
                 }
             }
         }
@@ -854,8 +963,8 @@ class SessaoViewModel(
     }
 
     companion object {
-        fun fabrica(repositorio: TreinoRepositorio, cronometro: CronometroTreino, relogio: PonteRelogio): ViewModelProvider.Factory = viewModelFactory {
-            initializer { SessaoViewModel(repositorio, cronometro, relogio) }
+        fun fabrica(repositorio: TreinoRepositorio, cronometro: CronometroTreino, relogio: PonteRelogio, fotos: FotosAparelho): ViewModelProvider.Factory = viewModelFactory {
+            initializer { SessaoViewModel(repositorio, cronometro, relogio, fotos = fotos) }
         }
     }
 }

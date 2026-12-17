@@ -58,12 +58,13 @@ fun TelaNovoExercicio(
     catalogo: Catalogo,
     vm: EditorFichaViewModel,
     aoSalvar: () -> Unit,
+    textoSalvar: String = "Salvar e adicionar ao treino",
 ) = FormularioExercicio(
     titulo = "Novo exercício",
     ui = ui,
     catalogo = catalogo,
     aoMudar = vm::editarNovoExercicio,
-    textoSalvar = "Salvar e adicionar ao treino",
+    textoSalvar = textoSalvar,
     aoSalvar = aoSalvar,
     aoVoltar = vm::fecharNovoExercicio,
 )

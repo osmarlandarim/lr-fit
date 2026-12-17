@@ -30,4 +30,33 @@ class FichaTest {
         assertNull(ficha.comExercicio("x", ItemTreino("esteira")))
         assertNull(ficha.comExercicio("a", ItemTreino("supino")))
     }
+
+    @Test
+    fun exercicioTrocadoEntraNaMesmaPosicaoDaFicha() {
+        val nova = ficha.comTroca("a", "supino", ItemTreino("supino-halteres", series = 4, repsAlvo = "8-10"))!!
+        assertEquals(listOf("supino-halteres", "crucifixo"), nova.treinos[0].itens.map { it.exercicioId })
+        assertEquals(4, nova.treinos[0].itens[0].series)
+        assertEquals(ficha.treinos[1], nova.treinos[1])
+    }
+
+    @Test
+    fun naoTrocaNaFichaSemOAntigoOuSeONovoJaEstaNoTreino() {
+        assertNull(ficha.comTroca("a", "agachamento", ItemTreino("leg-press")))
+        assertNull(ficha.comTroca("a", "supino", ItemTreino("crucifixo")))
+        assertNull(ficha.comTroca("x", "supino", ItemTreino("leg-press")))
+    }
+
+    @Test
+    fun trocaMantemAPrescricaoSoQuandoAnotaDoMesmoJeito() {
+        val antigo = ItemTreino("supino", series = 4, repsAlvo = "8-10", cargaAlvoKg = 30.0, descansoS = 90, observacao = "Pegada aberta", nomeExibicao = "Supino reto")
+        assertEquals(
+            ItemTreino("supino-halteres", series = 4, repsAlvo = "8-10", descansoS = 90),
+            antigo.trocadoPor("supino-halteres", mesmaMedida = true, seDiferente = ItemTreino("x")),
+        )
+        // Prancha (tempo) no lugar: prescricao padrao dela, com o descanso do antigo.
+        assertEquals(
+            ItemTreino("prancha", series = 3, repsAlvo = null, descansoS = 90),
+            antigo.trocadoPor("prancha", mesmaMedida = false, seDiferente = ItemTreino("prancha", repsAlvo = null)),
+        )
+    }
 }

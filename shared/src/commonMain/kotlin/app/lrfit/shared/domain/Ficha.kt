@@ -42,6 +42,34 @@ fun Ficha.comExercicio(treinoId: String, item: ItemTreino): Ficha? {
     return copy(treinos = treinos.map { if (it.id == treinoId) it.copy(itens = it.itens + item) else it })
 }
 
+/**
+ * Ficha com [novo] no lugar de [antigoId] no treino [treinoId], na mesma posicao (exercicio
+ * trocado durante o treino e levado para a ficha). Nulo se o treino nao tiver [antigoId] ou ja
+ * tiver o exercicio novo.
+ */
+fun Ficha.comTroca(treinoId: String, antigoId: String, novo: ItemTreino): Ficha? {
+    val treino = treinos.firstOrNull { it.id == treinoId } ?: return null
+    if (treino.itens.none { it.exercicioId == antigoId }) return null
+    if (treino.itens.any { it.exercicioId == novo.exercicioId }) return null
+    return copy(
+        treinos = treinos.map { t ->
+            if (t.id != treinoId) t else t.copy(itens = t.itens.map { if (it.exercicioId == antigoId) novo else it })
+        },
+    )
+}
+
+/**
+ * Item da ficha com [novoId] no lugar deste exercicio. Anotado do mesmo jeito ([mesmaMedida]):
+ * mantem series, repeticoes e descanso. Senao: [seDiferente] (prescricao padrao do novo) com o
+ * descanso deste. Nome da treinadora, carga alvo e observacao eram do exercicio antigo e saem.
+ */
+fun ItemTreino.trocadoPor(novoId: String, mesmaMedida: Boolean, seDiferente: ItemTreino): ItemTreino =
+    if (mesmaMedida) {
+        copy(exercicioId = novoId, cargaAlvoKg = null, observacao = null, nomeExibicao = null)
+    } else {
+        seDiferente.copy(exercicioId = novoId, descansoS = descansoS)
+    }
+
 /** Um exercicio prescrito dentro de um treino. */
 @Serializable
 data class ItemTreino(

@@ -610,6 +610,7 @@ private fun Tela(rota: Rota, conta: EstadoSessao.Logado, vms: AppVms, escolhas: 
                     vm = vms.sessao,
                     aoSair = { vms.treino.voltarAoInicio(recarregar = true) },
                     aoMudarFicha = vms.treino::trocarFicha,
+                    aoCriarExercicio = vms.treino::adicionarAoCatalogo,
                 )
             }
         }
