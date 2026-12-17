@@ -1,5 +1,7 @@
 package app.lrfit.shared.treino
 
+import app.lrfit.shared.domain.AmostraFc
+import app.lrfit.shared.domain.Batimentos
 import app.lrfit.shared.domain.Exercicio
 import app.lrfit.shared.domain.Ficha
 import app.lrfit.shared.domain.ItemTreino
@@ -87,7 +89,14 @@ interface TreinoRepositorio {
 
     suspend fun apagarSerie(serieId: String)
 
+    /** Fecha o treino; com batimentos gravados, calcula a media e a maxima (RF13). */
     suspend fun finalizarSessao(sessaoId: String, fimMillis: Long)
+
+    /** RF13 — Leituras de frequencia cardiaca do treino em andamento (vindas do relogio). */
+    suspend fun registrarBatimentos(sessaoId: String, amostras: List<AmostraFc>) {}
+
+    /** RF13 — Media e maxima dos batimentos gravados no aparelho para o treino. */
+    suspend fun resumoBatimentos(sessaoId: String): Batimentos.Resumo? = null
 
     /** Cancela o treino: apaga a sessao e as series dela. */
     suspend fun descartarSessao(sessaoId: String)
@@ -133,6 +142,12 @@ interface TreinoRemoto {
     suspend fun enviarSessao(id: String, treinoId: String?, tipoDiaId: String?, inicioMillis: Long, fimMillis: Long?)
     suspend fun apagarSessao(id: String)
     suspend fun ajustarHorarioSessao(id: String, inicioMillis: Long, fimMillis: Long)
+
+    /** RF13 — Fonte, media e maxima da frequencia cardiaca do treino. */
+    suspend fun enviarFcSessao(id: String, fonte: String, media: Int, maxima: Int) {}
+
+    /** RF13 — Leituras de frequencia cardiaca (reenviar nao duplica). */
+    suspend fun enviarAmostrasFc(sessaoId: String, amostras: List<AmostraFc>) {}
 
     /** Cria ou atualiza a serie com o id gerado no aparelho ([Serie.id] obrigatorio). */
     suspend fun enviarSerie(sessaoId: String, serie: Serie)

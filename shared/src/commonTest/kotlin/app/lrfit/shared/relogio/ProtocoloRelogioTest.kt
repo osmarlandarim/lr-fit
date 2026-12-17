@@ -26,6 +26,13 @@ class ProtocoloRelogioTest {
     }
 
     @Test
+    fun loteDeBatimentosIdaEVolta() {
+        val lote = LoteFc(1000, listOf(app.lrfit.shared.domain.AmostraFc(2000, 110), app.lrfit.shared.domain.AmostraFc(3000, 120)))
+        assertEquals(lote, ProtocoloRelogio.lote(ProtocoloRelogio.codificar(lote)))
+        assertNull(ProtocoloRelogio.lote("x".encodeToByteArray()))
+    }
+
+    @Test
     fun textoInvalidoViraSemTreino() {
         assertEquals(EstadoRelogio(), ProtocoloRelogio.estado("lixo"))
     }

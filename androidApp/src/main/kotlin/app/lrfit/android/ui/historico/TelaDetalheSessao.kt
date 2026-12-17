@@ -32,6 +32,8 @@ import app.lrfit.android.ui.mapa.BotaoCompartilharResumo
 import app.lrfit.android.ui.mapa.SecaoMapaMuscular
 import app.lrfit.android.ui.sessao.Numero
 import app.lrfit.android.ui.sessao.NotaCalorias
+import app.lrfit.android.ui.sessao.CaloriasTreino
+import app.lrfit.android.ui.sessao.textoFrequencia
 import app.lrfit.android.ui.sessao.textoCalorias
 import app.lrfit.shared.domain.Calorias
 import app.lrfit.android.ui.treino.DadosTreino
@@ -52,12 +54,12 @@ fun TelaDetalheSessao(
     /** RF08 — Pede a exclusao do treino (com confirmacao). */
     aoExcluir: () -> Unit,
     aoVoltar: () -> Unit,
-    /** Peso no dia do treino, para estimar as calorias. */
-    pesoKg: Double?,
+    /** Calorias do treino (pelos batimentos ou estimadas). */
+    calorias: CaloriasTreino,
 ) {
     BackHandler(onBack = aoVoltar)
     val resumo = Execucao.resumo(sessao.series, sessao.inicioMillis, sessao.fimOuUltimaSerie(), dados.catalogo.exercicios)
-    val kcal = Calorias.estimar(resumo.duracaoMillis, pesoKg, resumo.cardioMillis)
+    val kcal = calorias.kcal
     // Exercicios na ordem em que foram feitos
     val porExercicio = sessao.series.sortedBy { it.feitaEmMillis }.groupBy { it.exercicioId }
     Scaffold(
@@ -114,7 +116,8 @@ fun TelaDetalheSessao(
             if (resumo.cardioMillis > 0) {
                 item { Text("Cardio: " + Formatos.duracao(resumo.cardioMillis), style = MaterialTheme.typography.bodyLarge) }
             }
-            item { NotaCalorias(kcal) }
+            sessao.fcMedia?.let { media -> item { Text(textoFrequencia(media, sessao.fcMax), style = MaterialTheme.typography.bodyLarge) } }
+            item { NotaCalorias(kcal, pelosBatimentos = calorias.pelosBatimentos) }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(onClick = aoCorrigirSeries) { Text("Corrigir séries") }

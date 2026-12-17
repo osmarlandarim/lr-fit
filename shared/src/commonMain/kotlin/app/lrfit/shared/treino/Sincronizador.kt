@@ -1,6 +1,7 @@
 package app.lrfit.shared.treino
 
 import app.lrfit.shared.db.BancoLrFit
+import app.lrfit.shared.domain.AmostraFc
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
@@ -32,6 +33,9 @@ class Sincronizador(
                 }
             } else {
                 remoto.enviarSessao(s.id, s.treino_id, s.tipo_dia_id, s.inicio, s.fim)
+                if (s.fonte_fc != null && s.fc_media != null && s.fc_max != null) {
+                    remoto.enviarFcSessao(s.id, s.fonte_fc, s.fc_media.toInt(), s.fc_max.toInt())
+                }
                 // So marca a versao enviada: se mudou no meio do caminho, vai de novo na proxima.
                 local { q.marcarSessaoEnviada(s.versao, s.id) }
             }
@@ -58,6 +62,20 @@ class Sincronizador(
                 // Corrigida enquanto era enviada: continua pendente e vai de novo na proxima.
             } else {
                 local { q.marcarSerieEnviada(r.id) }
+            }
+        }
+
+        enviarBatimentos(uid)
+    }
+
+    /** 4. RF13 — Batimentos, em lotes por sessao. */
+    private suspend fun enviarBatimentos(uid: String) {
+        while (true) {
+            val lote = local { q.amostrasFcParaEnviar(uid).executeAsList() }
+            if (lote.isEmpty()) return
+            for ((sessaoId, linhas) in lote.groupBy { it.sessao_id }) {
+                remoto.enviarAmostrasFc(sessaoId, linhas.map { AmostraFc(it.momento, it.bpm.toInt()) })
+                local { q.marcarAmostrasFcEnviadas(sessaoId, linhas.map { it.momento }) }
             }
         }
     }

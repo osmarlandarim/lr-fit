@@ -39,7 +39,7 @@ import app.lrfit.shared.relogio.ProtocoloRelogio
 import kotlinx.coroutines.delay
 
 @Composable
-fun TelaRelogio(estado: EstadoRelogio, aoComando: (ComandoRelogio) -> Unit, aoFimDescanso: () -> Unit) {
+fun TelaRelogio(estado: EstadoRelogio, bpm: Int?, aoComando: (ComandoRelogio) -> Unit, aoFimDescanso: () -> Unit) {
     MaterialTheme {
         AppScaffold {
             var agora by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -59,8 +59,8 @@ fun TelaRelogio(estado: EstadoRelogio, aoComando: (ComandoRelogio) -> Unit, aoFi
             }
             when {
                 !estado.ativo -> SemTreino()
-                fimDescanso != null && agora < fimDescanso -> Descanso(estado, fimDescanso - agora, aoComando)
-                else -> Exercicios(estado, aoComando)
+                fimDescanso != null && agora < fimDescanso -> Descanso(estado, fimDescanso - agora, bpm, aoComando)
+                else -> Exercicios(estado, bpm, aoComando)
             }
         }
     }
@@ -86,7 +86,7 @@ private fun SemTreino() {
 }
 
 @Composable
-private fun Descanso(estado: EstadoRelogio, restanteMillis: Long, aoComando: (ComandoRelogio) -> Unit) {
+private fun Descanso(estado: EstadoRelogio, restanteMillis: Long, bpm: Int?, aoComando: (ComandoRelogio) -> Unit) {
     ScreenScaffold {
         Column(
             Modifier.fillMaxSize().padding(horizontal = 16.dp),
@@ -96,6 +96,7 @@ private fun Descanso(estado: EstadoRelogio, restanteMillis: Long, aoComando: (Co
             Text("Descanso", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             val s = ((restanteMillis + 999) / 1000).toInt()
             Text("%d:%02d".format(s / 60, s % 60), style = MaterialTheme.typography.displayMedium)
+            bpm?.let { Text("♥ $it", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error) }
             estado.proximo?.let {
                 Text(
                     "Próximo: $it",
@@ -114,7 +115,7 @@ private fun Descanso(estado: EstadoRelogio, restanteMillis: Long, aoComando: (Co
 }
 
 @Composable
-private fun Exercicios(estado: EstadoRelogio, aoComando: (ComandoRelogio) -> Unit) {
+private fun Exercicios(estado: EstadoRelogio, bpm: Int?, aoComando: (ComandoRelogio) -> Unit) {
     // Exercicio escolhido nas setas; nulo = o primeiro com serie por fazer (segue o treino sozinho).
     var escolhido by remember { mutableStateOf<Int?>(null) }
     val indice = (escolhido ?: ProtocoloRelogio.exercicioAtual(estado)).coerceIn(0, estado.exercicios.lastIndex.coerceAtLeast(0))
@@ -144,7 +145,8 @@ private fun Exercicios(estado: EstadoRelogio, aoComando: (ComandoRelogio) -> Uni
             item {
                 Text(
                     "${indice + 1} de ${estado.exercicios.size}" +
-                        (serie?.let { " · série ${it.numero} de ${exercicio.series.size}" } ?: ""),
+                        (serie?.let { " · série ${it.numero} de ${exercicio.series.size}" } ?: "") +
+                        (bpm?.let { "  ♥ $it" } ?: ""),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

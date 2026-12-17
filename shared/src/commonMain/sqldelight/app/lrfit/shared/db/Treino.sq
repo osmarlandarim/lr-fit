@@ -16,7 +16,11 @@ CREATE TABLE sessao_local (
   versao_enviada INTEGER NOT NULL DEFAULT 0,
   -- RF02: treino montado pela sugestao (tipo de dia) e os exercicios planejados em JSON.
   tipo_dia_id TEXT,
-  plano TEXT
+  plano TEXT,
+  -- RF13: frequencia cardiaca do treino (fonte, media e maxima), calculada ao finalizar.
+  fonte_fc TEXT,
+  fc_media INTEGER,
+  fc_max INTEGER
 );
 
 CREATE INDEX sessao_local_usuario ON sessao_local (usuario_id, inicio);
@@ -40,6 +44,15 @@ CREATE TABLE serie_local (
 );
 
 CREATE INDEX serie_local_sessao ON serie_local (sessao_id);
+
+-- RF13: leituras de frequencia cardiaca do treino (relogio), enviadas ao Supabase em lotes.
+CREATE TABLE amostra_fc_local (
+  sessao_id TEXT NOT NULL,
+  momento INTEGER NOT NULL,
+  bpm INTEGER NOT NULL,
+  enviada INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (sessao_id, momento)
+);
 
 -- Copia dos dados lidos do Supabase (catalogo, ficha, historico...) para abrir o app sem internet.
 CREATE TABLE cache (
@@ -91,8 +104,36 @@ SELECT * FROM sessao_local WHERE usuario_id = ? AND versao_enviada < versao ORDE
 marcarSessaoEnviada:
 UPDATE sessao_local SET versao_enviada = ? WHERE id = ?;
 
-apagarSessao:
-DELETE FROM sessao_local WHERE id = ?;
+apagarSessao {
+  DELETE FROM amostra_fc_local WHERE sessao_id = :id;
+  DELETE FROM sessao_local WHERE id = :id;
+}
+
+-- RF13: media e maxima dos batimentos (a sessao e reenviada com elas).
+atualizarFcSessao:
+UPDATE sessao_local SET fonte_fc = ?, fc_media = ?, fc_max = ?, versao = versao + 1 WHERE id = ?;
+
+-- Batimentos ------------------------------------------------------------------------------
+
+inserirAmostraFc:
+INSERT OR IGNORE INTO amostra_fc_local (sessao_id, momento, bpm) VALUES (?, ?, ?);
+
+amostrasFcDaSessao:
+SELECT momento, bpm FROM amostra_fc_local WHERE sessao_id = ? ORDER BY momento;
+
+-- So de sessoes que ja existem no Supabase (a amostra precisa da sessao la).
+amostrasFcParaEnviar:
+SELECT a.sessao_id, a.momento, a.bpm FROM amostra_fc_local a
+JOIN sessao_local s ON s.id = a.sessao_id
+WHERE s.usuario_id = ? AND a.enviada = 0 AND s.descartada = 0 AND s.versao_enviada > 0
+ORDER BY a.sessao_id, a.momento
+LIMIT 500;
+
+amostrasFcPendentes:
+SELECT COUNT(*) FROM amostra_fc_local WHERE sessao_id = ? AND enviada = 0;
+
+marcarAmostrasFcEnviadas:
+UPDATE amostra_fc_local SET enviada = 1 WHERE sessao_id = ? AND momento IN ?;
 
 -- Remove do aparelho sessoes ja enviadas e antigas (o Supabase guarda o historico).
 limparSessoesAntigas:
@@ -158,6 +199,7 @@ SELECT * FROM cache WHERE usuario_id = ? AND chave = ?;
 
 -- Exclusao da conta: tudo o que o aparelho guarda da pessoa.
 apagarDadosDoUsuario {
+  DELETE FROM amostra_fc_local WHERE sessao_id IN (SELECT id FROM sessao_local WHERE usuario_id = :usuario);
   DELETE FROM serie_local WHERE sessao_id IN (SELECT id FROM sessao_local WHERE usuario_id = :usuario);
   DELETE FROM sessao_local WHERE usuario_id = :usuario;
   DELETE FROM cache WHERE usuario_id = :usuario;

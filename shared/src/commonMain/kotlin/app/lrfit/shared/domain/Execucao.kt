@@ -66,6 +66,9 @@ object Execucao {
         val musculos: List<MapaMuscular.Carga>,
         /** Tempo de cardio (esteira, bicicleta...) dentro do treino. */
         val cardioMillis: Long = 0,
+        /** RF13 — Frequencia cardiaca do treino (relogio). */
+        val fcMedia: Int? = null,
+        val fcMax: Int? = null,
     )
 
     /** RF06 / RF14 — Resumo mostrado ao finalizar. */

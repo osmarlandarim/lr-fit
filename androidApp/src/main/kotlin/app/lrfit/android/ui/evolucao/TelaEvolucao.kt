@@ -50,6 +50,7 @@ import app.lrfit.shared.domain.Corpo
 import app.lrfit.shared.domain.Evolucao
 import app.lrfit.shared.domain.Cardio
 import app.lrfit.shared.domain.Funcional
+import app.lrfit.shared.domain.Perfil
 import app.lrfit.shared.domain.TipoMedida
 import app.lrfit.shared.domain.Medida
 import app.lrfit.android.ui.perfil.formatarMedida
@@ -96,6 +97,8 @@ fun TelaEvolucao(
     dados: DadosTreino,
     /** Peso e medidas (RF09), para o grafico do peso corporal. */
     medidas: List<Medida>,
+    /** Sexo e nascimento, para as calorias pelos batimentos. */
+    perfil: Perfil?,
     exercicioId: String?,
     metrica: Evolucao.Metrica,
     aoMudarMetrica: (Evolucao.Metrica) -> Unit,
@@ -122,7 +125,7 @@ fun TelaEvolucao(
     ) { padding ->
         val modifier = Modifier.fillMaxSize().padding(padding)
         if (exercicioId == null) {
-            VisaoGeral(dados, medidas, aoAbrirExercicio, aoAbrirMedidas, modifier)
+            VisaoGeral(dados, medidas, perfil, aoAbrirExercicio, aoAbrirMedidas, modifier)
         } else {
             DoExercicio(dados, exercicioId, metrica, aoMudarMetrica, periodo, aoMudarPeriodo, aoAbrirSessao, modifier)
         }
@@ -130,7 +133,7 @@ fun TelaEvolucao(
 }
 
 @Composable
-private fun VisaoGeral(dados: DadosTreino, medidas: List<Medida>, aoAbrirExercicio: (String) -> Unit, aoAbrirMedidas: () -> Unit, modifier: Modifier) {
+private fun VisaoGeral(dados: DadosTreino, medidas: List<Medida>, perfil: Perfil?, aoAbrirExercicio: (String) -> Unit, aoAbrirMedidas: () -> Unit, modifier: Modifier) {
     val historico = dados.historico
     val mes = YearMonth.now()
     val inicioMes = Datas.inicio(mes.atDay(1))
@@ -171,7 +174,7 @@ private fun VisaoGeral(dados: DadosTreino, medidas: List<Medida>, aoAbrirExercic
                 Text("Cardio no mês: " + Formatos.duracao(atual.cardioMillis), style = MaterialTheme.typography.bodyMedium)
             }
         }
-        val kcalMes = historico.filter { it.inicioMillis >= inicioMes }.mapNotNull { caloriasDaSessao(it, medidas, dados.catalogo.exercicios) }
+        val kcalMes = historico.filter { it.inicioMillis >= inicioMes }.mapNotNull { caloriasDaSessao(it, medidas, dados.catalogo.exercicios, perfil) }
         if (kcalMes.isNotEmpty()) {
             item {
                 Text(

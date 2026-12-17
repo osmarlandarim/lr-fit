@@ -2,6 +2,8 @@ package app.lrfit.shared.treino
 
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import app.lrfit.shared.db.BancoLrFit
+import app.lrfit.shared.domain.AmostraFc
+import app.lrfit.shared.domain.Batimentos
 import app.lrfit.shared.domain.Exercicio
 import app.lrfit.shared.domain.Ficha
 import app.lrfit.shared.domain.ItemTreino
@@ -53,6 +55,16 @@ private class RemotoFalso : TreinoRemoto {
         rede(); check(sessaoId in sessoes) { "FK: sessao nao existe" }; series[serie.id!!] = sessaoId to serie
     }
     override suspend fun apagarSerie(id: String) { rede(); series.remove(id) }
+
+    val fcSessao = mutableMapOf<String, Triple<String, Int, Int>>()
+    val amostras = mutableMapOf<String, MutableSet<AmostraFc>>()
+    override suspend fun enviarFcSessao(id: String, fonte: String, media: Int, maxima: Int) {
+        rede(); fcSessao[id] = Triple(fonte, media, maxima)
+    }
+    override suspend fun enviarAmostrasFc(sessaoId: String, amostras: List<AmostraFc>) {
+        rede(); check(sessaoId in sessoes) { "FK: sessao nao existe" }
+        this.amostras.getOrPut(sessaoId) { mutableSetOf() } += amostras
+    }
 }
 
 class OfflineTest {
@@ -292,5 +304,42 @@ class OfflineTest {
         val junto = TreinoRepositorioOffline.juntarHistorico(remotas, locais)
         assertEquals(listOf("y", "z", "x"), junto.map { it.id })
         assertEquals(1, junto.first().series.size)
+    }
+
+    @Test
+    fun `batimentos do relogio sem internet sao resumidos ao finalizar e enviados depois`() = runTest {
+        repo.carregar()
+        remoto.semInternet = true
+        val sessao = repo.iniciarSessao("a", relogio)
+        repo.registrarBatimentos(sessao.id, listOf(AmostraFc(relogio + 1000, 100), AmostraFc(relogio + 2000, 140), AmostraFc(relogio + 3000, 300)))
+        repo.registrarBatimentos(sessao.id, listOf(AmostraFc(relogio + 2000, 140))) // repetida
+        repo.finalizarSessao(sessao.id, relogio + 60_000)
+
+        // 300 bpm e erro de leitura: fica fora da media e da maxima.
+        assertEquals(Batimentos.Resumo(120, 140), repo.resumoBatimentos(sessao.id))
+        val local = repo.carregar().historico.first { it.id == sessao.id }
+        assertEquals(120, local.fcMedia)
+        assertEquals(140, local.fcMax)
+
+        remoto.semInternet = false
+        sincronizador.sincronizar()
+        assertEquals(Triple(Batimentos.FONTE_GALAXY_WATCH, 120, 140), remoto.fcSessao[sessao.id])
+        assertEquals<Set<AmostraFc>?>(setOf(AmostraFc(relogio + 1000, 100), AmostraFc(relogio + 2000, 140)), remoto.amostras[sessao.id]?.toSet())
+
+        // Nada pendente: sincronizar de novo nao reenvia.
+        remoto.amostras.clear()
+        sincronizador.sincronizar()
+        assertTrue(remoto.amostras.isEmpty())
+    }
+
+    @Test
+    fun `treino cancelado apaga os batimentos do aparelho`() = runTest {
+        repo.carregar()
+        val sessao = repo.iniciarSessao("a", relogio)
+        repo.registrarBatimentos(sessao.id, listOf(AmostraFc(relogio + 1000, 100)))
+        repo.descartarSessao(sessao.id)
+        sincronizador.sincronizar()
+        assertNull(repo.resumoBatimentos(sessao.id))
+        assertTrue(remoto.amostras.isEmpty())
     }
 }

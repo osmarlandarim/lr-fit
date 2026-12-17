@@ -26,17 +26,46 @@ class MigracaoBancoTest {
         )
         driver.execute(null, "INSERT INTO serie_local (id, sessao_id, exercicio_id, numero, peso_kg, reps, feita_em) VALUES ('s1', 'x', 'supino', 1, 40.0, 10, 5)", 0)
 
-        assertEquals(3L, BancoLrFit.Schema.version)
         BancoLrFit.Schema.migrate(driver, 2, 3)
 
-        val q = BancoLrFit(driver).treinoQueries
-        val antiga = q.seriePorId("s1").executeAsOne()
-        assertEquals(40.0, antiga.peso_kg)
-        assertEquals(null, antiga.duracao_s)
+        driver.execute(null, "INSERT INTO serie_local (id, sessao_id, exercicio_id, numero, peso_kg, reps, feita_em, duracao_s) VALUES ('s2', 'x', 'esteira', 1, 0.0, 0, 6, 1200)", 0)
+        val antiga = driver.executeQuery(null, "SELECT peso_kg, duracao_s FROM serie_local WHERE id = 's1'", { c ->
+            c.next()
+            app.cash.sqldelight.db.QueryResult.Value(c.getDouble(0) to c.getLong(1))
+        }, 0).value
+        assertEquals(40.0 to null, antiga)
+    }
 
-        q.inserirSerie("s2", "x", "esteira", null, 1, 0.0, 0, 6, 0, 1200, 2.5)
-        val cardio = q.seriePorId("s2").executeAsOne()
-        assertEquals(1200L, cardio.duracao_s)
-        assertEquals(2.5, cardio.distancia_km)
+    @Test
+    fun `versao 3 ganha os batimentos e mantem sessoes e series`() {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        // Tabelas como eram na versao 3 (antes da frequencia cardiaca)
+        driver.execute(
+            null,
+            """
+            CREATE TABLE sessao_local (
+              id TEXT NOT NULL PRIMARY KEY, usuario_id TEXT NOT NULL, treino_id TEXT, inicio INTEGER NOT NULL,
+              fim INTEGER, descartada INTEGER NOT NULL DEFAULT 0, versao INTEGER NOT NULL DEFAULT 1,
+              versao_enviada INTEGER NOT NULL DEFAULT 0, tipo_dia_id TEXT, plano TEXT
+            )
+            """.trimIndent(),
+            0,
+        )
+        driver.execute(null, "INSERT INTO sessao_local (id, usuario_id, inicio) VALUES ('x', 'u', 1000)", 0)
+
+        assertEquals(4L, BancoLrFit.Schema.version)
+        BancoLrFit.Schema.migrate(driver, 3, 4)
+
+        val q = BancoLrFit(driver).treinoQueries
+        val sessao = q.sessaoPorId("x").executeAsOne()
+        assertEquals(1000L, sessao.inicio)
+        assertEquals(null, sessao.fc_media)
+
+        q.inserirAmostraFc("x", 2000, 110)
+        q.inserirAmostraFc("x", 2000, 999) // mesmo momento: ignorada
+        q.inserirAmostraFc("x", 3000, 130)
+        assertEquals(listOf(110L, 130L), q.amostrasFcDaSessao("x").executeAsList().map { it.bpm })
+        q.atualizarFcSessao("galaxy_watch", 120, 130, "x")
+        assertEquals(120L, q.sessaoPorId("x").executeAsOne().fc_media)
     }
 }

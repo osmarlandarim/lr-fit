@@ -1,5 +1,7 @@
 package app.lrfit.shared.treino
 
+import app.lrfit.shared.domain.AmostraFc
+import app.lrfit.shared.domain.Batimentos
 import app.lrfit.shared.domain.Cardio
 import app.lrfit.shared.domain.Equipamento
 import app.lrfit.shared.domain.Exercicio
@@ -192,7 +194,7 @@ class SupabaseTreinoRemoto(private val supabase: SupabaseClient) : TreinoRemoto 
     override suspend fun historico(): List<Sessao> {
         // Parte das sessoes (e nao das series) para incluir treinos registrados so com o tempo (RF06).
         val sessoes = supabase.from("sessao")
-            .select(Columns.raw("id,treino_id,tipo_dia_id,inicio,fim,serie($COLUNAS_SERIE)")) {
+            .select(Columns.raw("id,treino_id,tipo_dia_id,inicio,fim,fc_media,fc_max,fonte_fc,serie($COLUNAS_SERIE)")) {
                 order("inicio", Order.DESCENDING)
                 limit(LIMITE_HISTORICO)
             }
@@ -218,6 +220,18 @@ class SupabaseTreinoRemoto(private val supabase: SupabaseClient) : TreinoRemoto 
                 put("p_fim", instante(fimMillis))
             },
         )
+    }
+
+    override suspend fun enviarFcSessao(id: String, fonte: String, media: Int, maxima: Int) {
+        supabase.from("sessao").update(FcSessaoDto(fonte, media, maxima)) { filter { eq("id", id) } }
+    }
+
+    override suspend fun enviarAmostrasFc(sessaoId: String, amostras: List<AmostraFc>) {
+        if (amostras.isEmpty()) return
+        supabase.from("amostra_fc").upsert(amostras.map { AmostraFcDto(sessaoId, instante(it.momentoMillis), it.bpm) }) {
+            onConflict = "sessao_id,momento"
+            ignoreDuplicates = true
+        }
     }
 
     override suspend fun apagarSessao(id: String) {
@@ -429,6 +443,9 @@ internal data class SessaoDto(
     val fim: String? = null,
     /** Series embutidas (so na consulta do historico). */
     val serie: List<SerieDto> = emptyList(),
+    @SerialName("fc_media") val fcMedia: Int? = null,
+    @SerialName("fc_max") val fcMax: Int? = null,
+    @SerialName("fonte_fc") val fonteFc: String? = null,
 ) {
     fun dominio(series: List<Serie>) = Sessao(
         id = id,
@@ -437,8 +454,25 @@ internal data class SessaoDto(
         treinoId = treinoId,
         tipoDia = tipoDiaId,
         series = series.sortedBy { it.feitaEmMillis },
+        fcMedia = fcMedia,
+        fcMax = fcMax,
+        fonteFc = fonteFc,
     )
 }
+
+@Serializable
+internal data class FcSessaoDto(
+    @SerialName("fonte_fc") val fonteFc: String,
+    @SerialName("fc_media") val fcMedia: Int,
+    @SerialName("fc_max") val fcMax: Int,
+)
+
+@Serializable
+internal data class AmostraFcDto(
+    @SerialName("sessao_id") val sessaoId: String,
+    val momento: String,
+    val bpm: Int,
+)
 
 @Serializable
 internal data class NovaSessaoDto(

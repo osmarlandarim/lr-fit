@@ -4,6 +4,9 @@ import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToOne
 import app.lrfit.shared.db.BancoLrFit
 import app.lrfit.shared.db.Serie_local
+import app.lrfit.shared.db.Sessao_local
+import app.lrfit.shared.domain.AmostraFc
+import app.lrfit.shared.domain.Batimentos
 import app.lrfit.shared.domain.CorrecaoSeries
 import app.lrfit.shared.domain.Exercicio
 import app.lrfit.shared.domain.Ficha
@@ -74,7 +77,7 @@ class TreinoRepositorioOffline(
                     sessoesFinalizadasLocais(uid),
                 ),
                 descansoPadraoS = copia.descansoPadraoS,
-                sessaoAberta = q.sessaoAberta(uid).executeAsOneOrNull()?.let { sessaoComSeries(it.id, it.treino_id, it.inicio, it.fim, it.tipo_dia_id, it.plano) },
+                sessaoAberta = q.sessaoAberta(uid).executeAsOneOrNull()?.let(::sessaoComSeries),
                 offline = offline,
                 copiaDeMillis = copiaDe,
             )
@@ -146,9 +149,26 @@ class TreinoRepositorioOffline(
     }
 
     override suspend fun finalizarSessao(sessaoId: String, fimMillis: Long) {
-        local { q.finalizarSessao(fimMillis, sessaoId) }
+        local {
+            q.transaction {
+                q.finalizarSessao(fimMillis, sessaoId)
+                resumoLocal(sessaoId)?.let { q.atualizarFcSessao(Batimentos.FONTE_GALAXY_WATCH, it.media.toLong(), it.maxima.toLong(), sessaoId) }
+            }
+        }
         aoMudar()
     }
+
+    override suspend fun registrarBatimentos(sessaoId: String, amostras: List<AmostraFc>) {
+        val validas = amostras.filter(Batimentos::valida)
+        if (validas.isEmpty()) return
+        local { q.transaction { validas.forEach { q.inserirAmostraFc(sessaoId, it.momentoMillis, it.bpm.toLong()) } } }
+        aoMudar()
+    }
+
+    override suspend fun resumoBatimentos(sessaoId: String): Batimentos.Resumo? = local { resumoLocal(sessaoId) }
+
+    private fun resumoLocal(sessaoId: String): Batimentos.Resumo? =
+        Batimentos.resumo(q.amostrasFcDaSessao(sessaoId).executeAsList().map { AmostraFc(it.momento, it.bpm.toInt()) })
 
     override suspend fun descartarSessao(sessaoId: String) {
         local { q.descartarSessao(sessaoId) }
@@ -214,25 +234,23 @@ class TreinoRepositorioOffline(
 
     private suspend fun <T> local(bloco: () -> T): T = withContext(Dispatchers.IO) { bloco() }
 
-    private fun sessaoComSeries(
-        id: String,
-        treinoId: String?,
-        inicio: Long,
-        fim: Long?,
-        tipoDiaId: String?,
-        plano: String?,
-    ): Sessao = Sessao(
-        id = id,
-        inicioMillis = inicio,
-        fimMillis = fim,
-        treinoId = treinoId,
-        tipoDia = tipoDiaId,
-        plano = plano?.let { runCatching { json.decodeFromString(ListSerializer(ItemTreino.serializer()), it) }.getOrNull() },
-        series = q.seriesDaSessao(id).executeAsList().map { it.dominio() },
+    private fun sessaoComSeries(s: Sessao_local): Sessao = Sessao(
+        id = s.id,
+        inicioMillis = s.inicio,
+        fimMillis = s.fim,
+        treinoId = s.treino_id,
+        tipoDia = s.tipo_dia_id,
+        plano = s.plano?.let { runCatching { json.decodeFromString(ListSerializer(ItemTreino.serializer()), it) }.getOrNull() },
+        series = q.seriesDaSessao(s.id).executeAsList().map { it.dominio() },
+        fcMedia = s.fc_media?.toInt(),
+        fcMax = s.fc_max?.toInt(),
+        fonteFc = s.fonte_fc,
     )
 
     private fun sessoesFinalizadasLocais(uid: String): List<Sessao> =
-        q.sessoesFinalizadas(uid).executeAsList().map { sessaoComSeries(it.id, it.treino_id, it.inicio, it.fim, it.tipo_dia_id, it.plano) }
+        q.sessoesFinalizadas(uid).executeAsList().map {
+            sessaoComSeries(Sessao_local(it.id, it.usuario_id, it.treino_id, it.inicio, it.fim, it.descartada, it.versao, it.versao_enviada, it.tipo_dia_id, it.plano, it.fonte_fc, it.fc_media, it.fc_max))
+        }
 
     private fun limparAntigas(uid: String) {
         q.transaction {
@@ -240,6 +258,7 @@ class TreinoRepositorioOffline(
             q.sessoesFinalizadas(uid).executeAsList()
                 .filter { it.versao_enviada == it.versao && it.inicio < limite }
                 .filter { s -> q.seriesDaSessao(s.id).executeAsList().all { it.enviada == 1L } }
+                .filter { s -> q.amostrasFcPendentes(s.id).executeAsOne() == 0L }
                 .forEach { s ->
                     q.apagarSeriesDaSessao(s.id)
                     q.apagarSessao(s.id)

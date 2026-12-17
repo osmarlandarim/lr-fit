@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -183,7 +184,9 @@ fun TelaSessao(ui: SessaoUi, dados: DadosTreino, vm: SessaoViewModel, aoSair: ()
                     Column {
                         Text(ui.treinoNome)
                         Text(
-                            Formatos.cronometro((agora - ui.inicioMillis) / 1000),
+                            Formatos.cronometro((agora - ui.inicioMillis) / 1000) +
+                                // RF13 — Batimentos do relogio, quando estiver lendo.
+                                (ui.bpm?.let { "  ·  ♥ $it bpm" } ?: ""),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -519,7 +522,8 @@ private fun BarraDescanso(descanso: Descanso, agora: Long, aoAjustar: (Int) -> U
     val restanteMs = (descanso.fimMillis - agora).coerceAtLeast(0)
     val terminou = restanteMs == 0L
     Surface(tonalElevation = 6.dp, color = if (terminou) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        // Acima da barra de navegacao do Android (o app desenha de borda a borda).
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
             LinearProgressIndicator(
                 progress = { (restanteMs / (descanso.totalS * 1000f)).coerceIn(0f, 1f) },
                 modifier = Modifier.fillMaxWidth(),

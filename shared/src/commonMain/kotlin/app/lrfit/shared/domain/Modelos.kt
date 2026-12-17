@@ -112,6 +112,11 @@ data class Sessao(
     val academiaId: String? = null,
     val origemInicio: OrigemInicio = OrigemInicio.MANUAL,
     val series: List<Serie> = emptyList(),
+    /** RF13 — Frequencia cardiaca media e maxima do treino (relogio ou cinta). */
+    val fcMedia: Int? = null,
+    val fcMax: Int? = null,
+    /** De onde vieram os batimentos (ex.: "galaxy_watch"). */
+    val fonteFc: String? = null,
 ) {
     val volumeTotalKg: Double get() = series.sumOf { it.volumeKg }
 }

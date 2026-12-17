@@ -35,6 +35,7 @@ import app.lrfit.android.relogio.PonteRelogio
 import app.lrfit.shared.relogio.ComandoRelogio
 import app.lrfit.shared.relogio.EstadoRelogio
 import app.lrfit.shared.relogio.ExercicioRelogio
+import app.lrfit.shared.relogio.LoteFc
 import app.lrfit.shared.relogio.SerieRelogio
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -101,6 +102,8 @@ data class SessaoUi(
     val finalizando: Boolean = false,
     val erro: String? = null,
     val resumo: Execucao.Resumo? = null,
+    /** RF13 — Ultima leitura de frequencia cardiaca vinda do relogio. */
+    val bpm: Int? = null,
 ) {
     val seriesFeitas: List<Serie>
         get() = exercicios.flatMap { ex -> ex.series.filter { it.feita }.mapNotNull { serieDe(ex, it) } }
@@ -159,6 +162,7 @@ class SessaoViewModel(
                 combine(_ui, cronometro.estado, ::estadoRelogio).collect { relogio.publicar(it) }
             }
             viewModelScope.launch { relogio.comandos.collect(::aplicarDoRelogio) }
+            viewModelScope.launch { relogio.batimentos.collect(::registrarBatimentos) }
         }
     }
 
@@ -186,6 +190,21 @@ class SessaoViewModel(
             proximo = treino?.descanso?.proximo,
             aviso = ui.erro,
         )
+    }
+
+    /** RF13 — Grava os batimentos do treino aberto (lote de outro treino e ignorado). */
+    private suspend fun registrarBatimentos(lote: LoteFc) {
+        val ui = _ui.value
+        val sessaoId = ui.sessaoId ?: return
+        if (ui.resumo != null || lote.inicioSessaoMillis != ui.inicioMillis) return
+        lote.amostras.lastOrNull()?.let { a -> _ui.update { it.copy(bpm = a.bpm) } }
+        try {
+            repositorio.registrarBatimentos(sessaoId, lote.amostras)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Sem gravar uma leitura, o resumo fica so um pouco menos preciso.
+        }
     }
 
     /** Acao feita no relogio: o mesmo que tocar na tela do celular. */
@@ -595,7 +614,9 @@ class SessaoViewModel(
                 }
                 val fim = agora()
                 repositorio.finalizarSessao(sessaoId, fim)
+                val fc = repositorio.resumoBatimentos(sessaoId)
                 val resumo = Execucao.resumo(_ui.value.seriesFeitas, _ui.value.inicioMillis, fim, dados.catalogo.exercicios)
+                    .copy(fcMedia = fc?.media, fcMax = fc?.maxima)
                 cronometro.encerrarTreino()
                 _ui.update { it.copy(finalizando = false, resumo = resumo) }
             } catch (e: CancellationException) {

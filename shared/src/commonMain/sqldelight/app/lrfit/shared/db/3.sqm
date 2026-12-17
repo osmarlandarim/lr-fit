@@ -1,0 +1,12 @@
+-- Versao 3 -> 4: frequencia cardiaca (RF13) pelo relogio.
+ALTER TABLE sessao_local ADD COLUMN fonte_fc TEXT;
+ALTER TABLE sessao_local ADD COLUMN fc_media INTEGER;
+ALTER TABLE sessao_local ADD COLUMN fc_max INTEGER;
+
+CREATE TABLE amostra_fc_local (
+  sessao_id TEXT NOT NULL,
+  momento INTEGER NOT NULL,
+  bpm INTEGER NOT NULL,
+  enviada INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (sessao_id, momento)
+);

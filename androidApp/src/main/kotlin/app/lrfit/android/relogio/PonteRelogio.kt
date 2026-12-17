@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import app.lrfit.shared.relogio.ComandoRelogio
 import app.lrfit.shared.relogio.EstadoRelogio
+import app.lrfit.shared.relogio.LoteFc
 import app.lrfit.shared.relogio.ProtocoloRelogio
 import com.google.android.gms.wearable.MessageClient
 import com.google.android.gms.wearable.PutDataMapRequest
@@ -27,11 +28,16 @@ class PonteRelogio(context: Context) {
     /** Acoes vindas do relogio; a tela do treino aplica enquanto a sessao estiver aberta. */
     val comandos: SharedFlow<ComandoRelogio> = _comandos.asSharedFlow()
 
+    private val _batimentos = MutableSharedFlow<LoteFc>(extraBufferCapacity = 16)
+    /** RF13 — Batimentos lidos no relogio durante o treino. */
+    val batimentos: SharedFlow<LoteFc> = _batimentos.asSharedFlow()
+
     private var ultimo: String? = null
 
     private val ouvinte = MessageClient.OnMessageReceivedListener { evento ->
-        if (evento.path == ProtocoloRelogio.CAMINHO_COMANDO) {
-            ProtocoloRelogio.comando(evento.data)?.let { _comandos.tryEmit(it) }
+        when (evento.path) {
+            ProtocoloRelogio.CAMINHO_COMANDO -> ProtocoloRelogio.comando(evento.data)?.let { _comandos.tryEmit(it) }
+            ProtocoloRelogio.CAMINHO_FC -> ProtocoloRelogio.lote(evento.data)?.let { _batimentos.tryEmit(it) }
         }
     }
 

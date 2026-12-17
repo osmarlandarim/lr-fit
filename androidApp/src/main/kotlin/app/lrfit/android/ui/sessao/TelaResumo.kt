@@ -44,10 +44,10 @@ fun TelaResumo(
     aoAjustarHorario: () -> Unit,
     /** RF08 — Errou uma carga ou repeticao: corrigir as series. */
     aoCorrigirSeries: () -> Unit,
-    /** Peso no dia do treino, para estimar as calorias (nulo = sem peso registrado). */
-    pesoKg: Double?,
+    /** Calorias do treino (pelos batimentos ou estimadas; kcal nulo = sem peso registrado). */
+    calorias: CaloriasTreino,
 ) {
-    val kcal = Calorias.estimar(resumo.duracaoMillis, pesoKg, resumo.cardioMillis)
+    val kcal = calorias.kcal
     BackHandler(onBack = aoConcluir)
     Scaffold(
         topBar = {
@@ -105,7 +105,8 @@ fun TelaResumo(
             if (resumo.cardioMillis > 0) {
                 item { Text("Cardio: " + Formatos.duracao(resumo.cardioMillis), style = MaterialTheme.typography.bodyLarge) }
             }
-            item { NotaCalorias(kcal) }
+            resumo.fcMedia?.let { media -> item { Text(textoFrequencia(media, resumo.fcMax), style = MaterialTheme.typography.bodyLarge) } }
+            item { NotaCalorias(kcal, pelosBatimentos = calorias.pelosBatimentos) }
             if (resumo.musculos.isNotEmpty()) {
                 item { Text("Músculos trabalhados", style = MaterialTheme.typography.titleLarge) }
                 item { SecaoMapaMuscular(resumo.musculos, catalogo) }

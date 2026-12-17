@@ -1,5 +1,6 @@
 package app.lrfit.shared.relogio
 
+import app.lrfit.shared.domain.AmostraFc
 import app.lrfit.shared.domain.TipoMedida
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -68,12 +69,18 @@ sealed interface ComandoRelogio {
     data object PularDescanso : ComandoRelogio
 }
 
+/** RF13 — Batimentos lidos no relogio durante o treino que comecou em [inicioSessaoMillis]. */
+@Serializable
+data class LoteFc(val inicioSessaoMillis: Long, val amostras: List<AmostraFc>)
+
 object ProtocoloRelogio {
     /** DataItem com o [EstadoRelogio] (celular -> relogio). */
     const val CAMINHO_ESTADO = "/lrfit/treino"
     /** Mensagem com um [ComandoRelogio] (relogio -> celular). */
     const val CAMINHO_COMANDO = "/lrfit/comando"
     const val CHAVE_JSON = "json"
+    /** Mensagem com um [LoteFc] (relogio -> celular). */
+    const val CAMINHO_FC = "/lrfit/fc"
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
@@ -85,6 +92,10 @@ object ProtocoloRelogio {
         json.encodeToString(ComandoRelogio.serializer(), comando).encodeToByteArray()
     fun comando(bytes: ByteArray): ComandoRelogio? =
         runCatching { json.decodeFromString(ComandoRelogio.serializer(), bytes.decodeToString()) }.getOrNull()
+
+    fun codificar(lote: LoteFc): ByteArray = json.encodeToString(LoteFc.serializer(), lote).encodeToByteArray()
+    fun lote(bytes: ByteArray): LoteFc? =
+        runCatching { json.decodeFromString(LoteFc.serializer(), bytes.decodeToString()) }.getOrNull()
 
     /** Exercicio que o relogio abre: o primeiro com serie por fazer (ou o ultimo). */
     fun exercicioAtual(estado: EstadoRelogio): Int =
