@@ -15,6 +15,7 @@ import androidx.core.content.ContextCompat
 import app.lrfit.shared.relogio.ComandoRelogio
 import app.lrfit.shared.relogio.EstadoRelogio
 import app.lrfit.shared.relogio.ProtocoloRelogio
+import app.lrfit.shared.relogio.TreinoDoDiaRelogio
 import com.google.android.gms.wearable.DataClient
 import com.google.android.gms.wearable.DataEvent
 import com.google.android.gms.wearable.DataEventBuffer
@@ -30,6 +31,7 @@ import com.google.android.gms.wearable.Wearable
 class MainActivity : ComponentActivity(), DataClient.OnDataChangedListener {
 
     private var estado by mutableStateOf(EstadoRelogio())
+    private var doDia by mutableStateOf<TreinoDoDiaRelogio?>(null)
     private val dados by lazy { Wearable.getDataClient(this) }
     private var pediuPermissoes = false
 
@@ -42,7 +44,7 @@ class MainActivity : ComponentActivity(), DataClient.OnDataChangedListener {
         super.onCreate(savedInstanceState)
         setContent {
             val bpm by ServicoTreino.bpm.collectAsState()
-            TelaRelogio(estado = estado, bpm = bpm, aoComando = ::enviar, aoFimDescanso = ::fimDescansoNaTela)
+            TelaRelogio(estado = estado, doDia = doDia, bpm = bpm, aoComando = ::enviar, aoFimDescanso = ::fimDescansoNaTela)
         }
     }
 
@@ -52,7 +54,7 @@ class MainActivity : ComponentActivity(), DataClient.OnDataChangedListener {
         dados.addListener(this)
         // O ultimo estado publicado pelo celular (o relogio pode abrir com o treino ja em andamento).
         dados.dataItems.addOnSuccessListener { itens ->
-            itens.forEach { if (it.uri.path == ProtocoloRelogio.CAMINHO_ESTADO) aplicar(it) }
+            itens.forEach { aplicar(it) }
             itens.release()
         }
     }
@@ -65,14 +67,19 @@ class MainActivity : ComponentActivity(), DataClient.OnDataChangedListener {
 
     override fun onDataChanged(eventos: DataEventBuffer) {
         eventos.forEach { e ->
-            if (e.type == DataEvent.TYPE_CHANGED && e.dataItem.uri.path == ProtocoloRelogio.CAMINHO_ESTADO) aplicar(e.dataItem)
+            if (e.type == DataEvent.TYPE_CHANGED) aplicar(e.dataItem)
         }
     }
 
     private fun aplicar(item: DataItem) {
-        val json = DataMapItem.fromDataItem(item).dataMap.getString(ProtocoloRelogio.CHAVE_JSON) ?: return
-        estado = ProtocoloRelogio.estado(json)
-        if (estado.ativo) ligarServico()
+        val json = DataMapItem.fromDataItem(item).dataMap.getString(ProtocoloRelogio.CHAVE_JSON)
+        when (item.uri.path) {
+            ProtocoloRelogio.CAMINHO_ESTADO -> {
+                estado = ProtocoloRelogio.estado(json ?: return)
+                if (estado.ativo) ligarServico()
+            }
+            ProtocoloRelogio.CAMINHO_DO_DIA -> doDia = ProtocoloRelogio.doDia(json)
+        }
     }
 
     private fun ligarServico() {

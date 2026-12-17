@@ -23,6 +23,8 @@ import com.google.android.gms.wearable.WearableListenerService
 class OuvinteTreino : WearableListenerService() {
 
     override fun onDataChanged(eventos: DataEventBuffer) {
+        // Treino em andamento ou treino do dia mudou: o Tile se redesenha.
+        TileTreino.atualizar(this)
         eventos.forEach { e ->
             if (e.type != DataEvent.TYPE_CHANGED || e.dataItem.uri.path != ProtocoloRelogio.CAMINHO_ESTADO) return@forEach
             val json = DataMapItem.fromDataItem(e.dataItem).dataMap.getString(ProtocoloRelogio.CHAVE_JSON) ?: return@forEach

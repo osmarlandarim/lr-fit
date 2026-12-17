@@ -6,6 +6,7 @@ import app.lrfit.shared.relogio.ComandoRelogio
 import app.lrfit.shared.relogio.EstadoRelogio
 import app.lrfit.shared.relogio.LoteFc
 import app.lrfit.shared.relogio.ProtocoloRelogio
+import app.lrfit.shared.relogio.TreinoDoDiaRelogio
 import com.google.android.gms.wearable.MessageClient
 import com.google.android.gms.wearable.PutDataMapRequest
 import com.google.android.gms.wearable.Wearable
@@ -55,6 +56,21 @@ class PonteRelogio(context: Context) {
             val pedido = PutDataMapRequest.create(ProtocoloRelogio.CAMINHO_ESTADO).apply {
                 dataMap.putString(ProtocoloRelogio.CHAVE_JSON, texto)
             }.asPutDataRequest().setUrgent()
+            dados.putDataItem(pedido).addOnFailureListener { Log.w(TAG, "Falha ao publicar no relogio", it) }
+        }.onFailure { Log.w(TAG, "Relogio indisponivel", it) }
+    }
+
+    private var ultimoDoDia: String? = null
+
+    /** Treino do dia da ficha, para o Tile e a tela do relogio sem treino (nulo = sem ficha). */
+    fun publicarDoDia(doDia: TreinoDoDiaRelogio?) {
+        val texto = ProtocoloRelogio.codificar(doDia)
+        if (texto == ultimoDoDia) return
+        ultimoDoDia = texto
+        runCatching {
+            val pedido = PutDataMapRequest.create(ProtocoloRelogio.CAMINHO_DO_DIA).apply {
+                dataMap.putString(ProtocoloRelogio.CHAVE_JSON, texto)
+            }.asPutDataRequest()
             dados.putDataItem(pedido).addOnFailureListener { Log.w(TAG, "Falha ao publicar no relogio", it) }
         }.onFailure { Log.w(TAG, "Relogio indisponivel", it) }
     }

@@ -51,6 +51,21 @@
                 android:value="Cronometro do descanso entre series durante o treino, com a tela apagada." />
         </service>
 
+        <!-- Tile: treino em andamento ou treino do dia. -->
+        <service
+            android:name=".TileTreino"
+            android:exported="true"
+            android:icon="@drawable/ic_treino"
+            android:label="@string/app_name"
+            android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
+            <intent-filter>
+                <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER" />
+            </intent-filter>
+            <meta-data
+                android:name="androidx.wear.tiles.PREVIEW"
+                android:resource="@drawable/ic_treino" />
+        </service>
+
         <!-- Acordado quando o celular comeca um treino (avisa no pulso). -->
         <service
             android:name=".OuvinteTreino"

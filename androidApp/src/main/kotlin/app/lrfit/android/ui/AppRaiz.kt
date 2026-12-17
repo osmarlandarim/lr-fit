@@ -39,6 +39,7 @@ import app.lrfit.android.ui.ficha.PdfRecebido
 import android.net.Uri
 import app.lrfit.android.ui.ficha.TelaImportarFicha
 import app.lrfit.android.LrFitApp
+import app.lrfit.shared.relogio.ProtocoloRelogio
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import app.lrfit.android.ui.ficha.TelaEditarFicha
@@ -72,6 +73,7 @@ import app.lrfit.android.ui.treino.TreinoViewModel
 import app.lrfit.android.ui.treino.aba
 import app.lrfit.shared.auth.EstadoSessao
 import app.lrfit.shared.domain.Evolucao
+import java.time.LocalDate
 import java.time.YearMonth
 
 /** Decide entre as telas de conta e o app, conforme a sessao. */
@@ -151,6 +153,12 @@ private fun AppLogado(conta: EstadoSessao.Logado, vms: AppVms) {
         metrica = rememberSaveable { mutableStateOf(Evolucao.Metrica.CARGA) },
         periodo = rememberSaveable { mutableStateOf(Periodo.MESES_3) },
     )
+    // Relogio: o treino do dia vai para o Tile (atualiza quando os dados recarregam).
+    val app = LocalContext.current.applicationContext as LrFitApp
+    LaunchedEffect(treinoUi.dados) {
+        val dados = treinoUi.dados ?: return@LaunchedEffect
+        app.relogio.publicarDoDia(ProtocoloRelogio.doDia(dados.treinoDoDia, dados.catalogo, LocalDate.now().toEpochDay()))
+    }
     val rota = treinoUi.rota
     val aba = rota.aba
     if (aba == null) {

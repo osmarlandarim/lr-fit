@@ -36,10 +36,12 @@ import app.lrfit.shared.relogio.ComandoRelogio
 import app.lrfit.shared.relogio.EstadoRelogio
 import app.lrfit.shared.relogio.ExercicioRelogio
 import app.lrfit.shared.relogio.ProtocoloRelogio
+import app.lrfit.shared.relogio.TreinoDoDiaRelogio
+import java.time.LocalDate
 import kotlinx.coroutines.delay
 
 @Composable
-fun TelaRelogio(estado: EstadoRelogio, bpm: Int?, aoComando: (ComandoRelogio) -> Unit, aoFimDescanso: () -> Unit) {
+fun TelaRelogio(estado: EstadoRelogio, doDia: TreinoDoDiaRelogio?, bpm: Int?, aoComando: (ComandoRelogio) -> Unit, aoFimDescanso: () -> Unit) {
     MaterialTheme {
         AppScaffold {
             var agora by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -58,7 +60,7 @@ fun TelaRelogio(estado: EstadoRelogio, bpm: Int?, aoComando: (ComandoRelogio) ->
                 }
             }
             when {
-                !estado.ativo -> SemTreino()
+                !estado.ativo -> SemTreino(doDia)
                 fimDescanso != null && agora < fimDescanso -> Descanso(estado, fimDescanso - agora, bpm, aoComando)
                 else -> Exercicios(estado, bpm, aoComando)
             }
@@ -67,7 +69,8 @@ fun TelaRelogio(estado: EstadoRelogio, bpm: Int?, aoComando: (ComandoRelogio) ->
 }
 
 @Composable
-private fun SemTreino() {
+private fun SemTreino(doDia: TreinoDoDiaRelogio? = null) {
+    if (doDia != null) return TreinoDoDia(doDia)
     ScreenScaffold {
         Column(
             Modifier.fillMaxSize().padding(24.dp),
@@ -81,6 +84,39 @@ private fun SemTreino() {
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(top = 8.dp),
             )
+        }
+    }
+}
+
+/** Sem treino em andamento: o treino do dia da ficha, para ver antes de comecar no celular. */
+@Composable
+private fun TreinoDoDia(doDia: TreinoDoDiaRelogio) {
+    val lista = rememberScalingLazyListState()
+    val motivo = if (doDia.diaEpoch == LocalDate.now().toEpochDay()) doDia.motivo else "Próximo treino"
+    ScreenScaffold(scrollState = lista) {
+        ScalingLazyColumn(state = lista, modifier = Modifier.fillMaxSize()) {
+            item { Text(motivo, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            item {
+                Text(
+                    "Treino ${doDia.nome}",
+                    style = MaterialTheme.typography.titleMedium,
+                    textAlign = TextAlign.Center,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            doDia.exercicios.forEachIndexed { i, nome ->
+                item { Text("${i + 1}. $nome", style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth()) }
+            }
+            item {
+                Text(
+                    "Inicie o treino no celular para acompanhar aqui.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
         }
     }
 }

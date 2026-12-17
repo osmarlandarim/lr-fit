@@ -1,6 +1,11 @@
 package app.lrfit.shared.relogio
 
+import app.lrfit.shared.domain.Agenda
+import app.lrfit.shared.domain.Exercicio
+import app.lrfit.shared.domain.ItemTreino
 import app.lrfit.shared.domain.TipoMedida
+import app.lrfit.shared.domain.Treino
+import app.lrfit.shared.treino.Catalogo
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -71,5 +76,29 @@ class ProtocoloRelogioTest {
         val tudoFeito = estado.copy(exercicios = estado.exercicios.map { e -> e.copy(series = e.series.map { it.copy(feita = true) }) })
         assertEquals(1, ProtocoloRelogio.exercicioAtual(tudoFeito))
         assertEquals(0, ProtocoloRelogio.exercicioAtual(EstadoRelogio()))
+    }
+
+    @Test
+    fun treinoDoDiaComNomesDosExercicios() {
+        val catalogo = Catalogo(
+            exercicios = mapOf("ex1" to Exercicio("ex1", "Hack squat", "quadriceps")),
+            musculos = emptyMap(),
+        )
+        val treino = Treino(id = "t1", nome = "A · Quadríceps", itens = listOf(ItemTreino("ex1"), ItemTreino("ex1", nomeExibicao = "Hack unilateral"), ItemTreino("sumiu")))
+        val doDia = ProtocoloRelogio.doDia(Agenda.Sugestao(treino, Agenda.Motivo.PROXIMO_DA_SEQUENCIA), catalogo, 20_000)!!
+        assertEquals("A · Quadríceps", doDia.nome)
+        assertEquals("Próximo da sequência", doDia.motivo)
+        // Como no Inicio do celular: o nome escrito na ficha, quando houver.
+        assertEquals(listOf("Hack squat", "Hack unilateral", "Exercício"), doDia.exercicios)
+        assertEquals(doDia, ProtocoloRelogio.doDia(ProtocoloRelogio.codificar(doDia)))
+    }
+
+    @Test
+    fun semFichaNaoHaTreinoDoDia() {
+        val catalogo = Catalogo(exercicios = emptyMap(), musculos = emptyMap())
+        assertNull(ProtocoloRelogio.doDia(null, catalogo, 0))
+        assertEquals("", ProtocoloRelogio.codificar(null as TreinoDoDiaRelogio?))
+        assertNull(ProtocoloRelogio.doDia(""))
+        assertNull(ProtocoloRelogio.doDia("lixo"))
     }
 }
