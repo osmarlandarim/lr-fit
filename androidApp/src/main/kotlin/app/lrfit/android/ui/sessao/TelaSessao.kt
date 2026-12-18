@@ -74,6 +74,8 @@ import app.lrfit.shared.domain.Ficha
 import app.lrfit.shared.domain.Exercicio
 import app.lrfit.android.ui.ficha.FormularioExercicio
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
@@ -235,7 +237,44 @@ fun TelaSessao(
         )
     }
     var confirmarDescarte by rememberSaveable { mutableStateOf(false) }
+    // Serie cronometrada: indice do exercicio escolhendo o tempo.
+    var cronometrando by rememberSaveable { mutableStateOf<Int?>(null) }
+    val avisos = (LocalContext.current.applicationContext as app.lrfit.android.LrFitApp).avisos
+    cronometrando?.let { i ->
+        val ex = ui.exercicios.getOrNull(i)
+        if (ex == null) cronometrando = null else {
+            val pendente = ex.series.firstOrNull { !it.feita }
+            val sugestao = pendente?.pesoTexto?.trim()?.toIntOrNull()?.takeIf { ex.medida == TipoMedida.TEMPO && it > 0 }
+                ?: avisos.ultimoTempoSerieS
+            DialogoSerieCronometrada(
+                nome = ex.nome(dados.catalogo),
+                segundosIniciais = sugestao,
+                aoComecar = { s ->
+                    cronometrando = null
+                    avisos.ultimoTempoSerieS = s
+                    vm.cronometrarSerie(i, s)
+                },
+                aoFechar = { cronometrando = null },
+            )
+        }
+    }
     var escolhendoBase by rememberSaveable { mutableStateOf(false) }
+    // Ordem dos exercicios: segurar e arrastar o cartao.
+    val lista = androidx.compose.foundation.lazy.rememberLazyListState()
+    val escopo = androidx.compose.runtime.rememberCoroutineScope()
+    val vibracao = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val arraste = androidx.compose.runtime.remember(lista) {
+        Arraste(
+            lista = lista,
+            escopo = escopo,
+            aoComecar = { vibracao.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress) },
+            aoMover = { de, para ->
+                val chaves = vm.ui.value.exercicios.map { it.chave }
+                vm.moverExercicio(chaves.indexOf(de), chaves.indexOf(para))
+            },
+        )
+    }
+    arraste.chaves = ui.exercicios.map { it.chave }.toSet()
     var info by rememberSaveable { mutableStateOf<String?>(null) }
     val opcoesDeBase = androidx.compose.runtime.remember(ui.sessaoId) { vm.opcoesDeBase() }
     BackHandler { aoSair() }
@@ -285,16 +324,38 @@ fun TelaSessao(
         },
         bottomBar = {
             val descanso = treinoAtivo?.descanso
+            val serieCronometrada = ui.serieCronometrada
             Column {
                 // RF17 — Mini player (se ligado no Perfil), acima da barra do descanso.
-                MiniPlayer(rodape = descanso == null)
-                if (descanso != null) {
+                val proxima = if (descanso == null && serieCronometrada == null && !ui.finalizando) vm.proximaSerie() else null
+                MiniPlayer(rodape = descanso == null && serieCronometrada == null && proxima == null)
+                if (serieCronometrada != null) {
+                    BarraSerieCronometrada(
+                        sc = serieCronometrada,
+                        nome = ui.exercicios.getOrNull(serieCronometrada.ex)?.nome(dados.catalogo).orEmpty(),
+                        agora = agora,
+                        aoConcluir = vm::concluirSerieCronometrada,
+                        aoCancelar = vm::cancelarSerieCronometrada,
+                    )
+                } else if (descanso != null) {
                     BarraDescanso(descanso, agora, aoAjustar = vm::ajustarDescanso, aoPular = vm::pularDescanso)
+                } else {
+                    proxima?.let { (i, s) ->
+                        val ex = ui.exercicios[i]
+                        BarraProximaSerie(
+                            ex = ex,
+                            nome = ex.nome(dados.catalogo),
+                            serie = s,
+                            aoIniciar = { vm.cronometrarSerie(i, null) },
+                            aoMarcar = { vm.alternarFeita(i, s) },
+                        )
+                    }
                 }
             }
         },
     ) { padding ->
         LazyColumn(
+            state = lista,
             modifier = Modifier.fillMaxSize().padding(padding),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -313,8 +374,22 @@ fun TelaSessao(
             if (opcoesDeBase.isNotEmpty() && ui.exercicios.any { e -> e.series.any { !it.feita } }) {
                 item { LinhaBase(ui, dados, aoTrocar = { escolhendoBase = true }) }
             }
-            itemsIndexed(ui.exercicios) { i, ex ->
+            if (ui.exercicios.size > 1) {
+                item {
+                    Text(
+                        "Para mudar a ordem, segure o nome do exercício (ou ≡) e arraste.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            itemsIndexed(ui.exercicios, key = { _, ex -> ex.chave }) { i, ex ->
+                val arrastandoEste = arraste.chave == ex.chave
                 CartaoExercicio(
+                    modifier = if (arrastandoEste) {
+                        Modifier.zIndex(1f).graphicsLayer { translationY = arraste.deslocamento; shadowElevation = 24f }
+                    } else Modifier.animateItem(),
+                    arrastar = if (ui.exercicios.size > 1) arraste.gesto(ex.chave) else null,
                     ex = ex,
                     nome = ex.nome(dados.catalogo),
                     nomePrevisto = ex.nomePrevisto(dados.catalogo),
@@ -327,6 +402,7 @@ fun TelaSessao(
                     aoMarcar = { s -> vm.alternarFeita(i, s) },
                     aoAdicionarSerie = { vm.adicionarSerie(i) },
                     aoRemoverSerie = { vm.removerUltimaSerie(i) },
+                    aoCronometrar = if (ex.cardio || ui.serieCronometrada != null) null else ({ cronometrando = i }),
                 )
             }
             item {
@@ -401,6 +477,9 @@ fun TelaSessao(
 
 @Composable
 private fun CartaoExercicio(
+    modifier: Modifier = Modifier,
+    /** Gestos de arrastar (segurar e arrastar o cabecalho; arrastar direto pela alca). */
+    arrastar: Arraste.Gesto? = null,
     ex: ExercicioUi,
     nome: String,
     nomePrevisto: String,
@@ -413,15 +492,16 @@ private fun CartaoExercicio(
     aoMarcar: (Int) -> Unit,
     aoAdicionarSerie: () -> Unit,
     aoRemoverSerie: () -> Unit,
+    aoCronometrar: (() -> Unit)? = null,
 ) {
     Card(
-        Modifier.fillMaxWidth(),
+        modifier.fillMaxWidth(),
         colors = if (ex.concluido) CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
         else CardDefaults.cardColors(),
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
+                Column(Modifier.weight(1f).then(arrastar?.aposSegurar ?: Modifier)) {
                     NomeComInfo(nome, MaterialTheme.typography.titleMedium, aoInfo)
                     val detalhes = when (ex.medida) {
                         TipoMedida.TEMPO_DISTANCIA -> "Cardio · tempo e distância (opcional)"
@@ -454,6 +534,14 @@ private fun CartaoExercicio(
                         Text(" Trocar")
                     }
                 }
+                if (arrastar != null) {
+                    Icon(
+                        painterResource(R.drawable.ic_arrastar),
+                        contentDescription = "Arrastar para mudar a ordem",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(40.dp).padding(8.dp).then(arrastar.direto),
+                    )
+                }
             }
             HorizontalDivider()
             CabecalhoSeries(ex.medida)
@@ -472,6 +560,10 @@ private fun CartaoExercicio(
                 OutlinedButton(onClick = aoAdicionarSerie) { Text("+ Série") }
                 if (ex.series.size > 1 && !ex.series.last().feita) {
                     TextButton(onClick = aoRemoverSerie) { Text("− Série") }
+                }
+                if (aoCronometrar != null) {
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = aoCronometrar) { Text("⏱ Cronometrar") }
                 }
             }
         }
@@ -615,7 +707,99 @@ private fun Ajuste(
     }
 }
 
-/** RF05 — Cronometro de descanso fixo no rodape (a vibracao do fim vem do TreinoService). */
+/** Escolha do tempo da serie cronometrada (de 5 s a 10 min). */
+@Composable
+private fun DialogoSerieCronometrada(nome: String, segundosIniciais: Int, aoComecar: (Int) -> Unit, aoFechar: () -> Unit) {
+    var segundos by rememberSaveable { mutableStateOf(segundosIniciais.coerceIn(5, 600)) }
+    AlertDialog(
+        onDismissRequest = aoFechar,
+        title = { Text("Série cronometrada") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(nome, style = MaterialTheme.typography.titleSmall)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Tempo", modifier = Modifier.weight(1f))
+                    OutlinedButton(onClick = { segundos = (segundos - 5).coerceAtLeast(5) }) { Text("−") }
+                    Text(
+                        Formatos.cronometro(segundos.toLong()),
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.width(80.dp),
+                    )
+                    OutlinedButton(onClick = { segundos = (segundos + 5).coerceAtMost(600) }) { Text("+") }
+                }
+                Text(
+                    "Conta o tempo com bipes no fim. Ao terminar, a série é marcada com o que está preenchido " +
+                        "e o descanso começa sozinho. O aviso (bipe ou vibração) é escolhido no Perfil.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = { aoComecar(segundos) }) { Text("Começar") } },
+        dismissButton = { TextButton(onClick = aoFechar) { Text("Cancelar") } },
+    )
+}
+
+/**
+ * Proxima serie a fazer, fixa no rodape (como o "Marcar série" do relogio): Iniciar conta o
+ * tempo da serie; Feita marca direto. As duas comecam o descanso.
+ */
+@Composable
+private fun BarraProximaSerie(ex: ExercicioUi, nome: String, serie: Int, aoIniciar: () -> Unit, aoMarcar: () -> Unit) {
+    val s = ex.series[serie]
+    val alvo = when (ex.medida) {
+        TipoMedida.TEMPO -> s.pesoTexto.takeIf { it.isNotBlank() }?.let { "${it}s" }
+        TipoMedida.REPS -> s.repsTexto.takeIf { it.isNotBlank() }?.let { "$it reps" }
+        else -> listOfNotNull(s.pesoTexto.takeIf { it.isNotBlank() }?.let { "$it kg" }, s.repsTexto.takeIf { it.isNotBlank() })
+            .joinToString(" × ").takeIf { it.isNotBlank() }
+    }
+    Surface(tonalElevation = 6.dp, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Row(
+            Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(nome, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Text(
+                    listOfNotNull("Série ${s.numero} de ${ex.series.size}", alvo).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            OutlinedButton(onClick = aoMarcar) { Text("✓ Feita") }
+            androidx.compose.material3.Button(onClick = aoIniciar, modifier = Modifier.padding(start = 8.dp)) { Text("▶ Iniciar") }
+        }
+    }
+}
+
+/** Serie em andamento no rodape: contagem para baixo (cronometrada, com bipes do TreinoService) ou para cima. */
+@Composable
+private fun BarraSerieCronometrada(sc: SerieCronometradaUi, nome: String, agora: Long, aoConcluir: () -> Unit, aoCancelar: () -> Unit) {
+    val fim = sc.fimMillis
+    val restanteMs = fim?.let { (it - agora).coerceAtLeast(0) }
+    Surface(tonalElevation = 6.dp, color = MaterialTheme.colorScheme.tertiaryContainer) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
+            if (restanteMs != null && sc.segundos != null) {
+                LinearProgressIndicator(
+                    progress = { (restanteMs / (sc.segundos * 1000f)).coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    val tempo = if (restanteMs != null) (restanteMs + 999) / 1000 else ((agora - sc.inicioMillis).coerceAtLeast(0)) / 1000
+                    Text("Série em andamento ${Formatos.cronometro(tempo)}", style = MaterialTheme.typography.titleMedium)
+                    Text(nome, style = MaterialTheme.typography.bodySmall)
+                }
+                TextButton(onClick = aoCancelar) { Text("Cancelar") }
+                TextButton(onClick = aoConcluir) { Text("Concluir") }
+            }
+        }
+    }
+}
+
+/** RF05 — Cronometro de descanso fixo no rodape (os avisos do fim vem do TreinoService). */
 @Composable
 private fun BarraDescanso(descanso: Descanso, agora: Long, aoAjustar: (Int) -> Unit, aoPular: () -> Unit) {
     val restanteMs = (descanso.fimMillis - agora).coerceAtLeast(0)

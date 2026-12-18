@@ -8,10 +8,21 @@ import kotlinx.coroutines.flow.update
 /** RF05 — Descanso em andamento. */
 data class Descanso(val fimMillis: Long, val totalS: Int, val proximo: String?)
 
+/** Serie cronometrada em andamento: ao fim, a serie e marcada e o descanso comeca. */
+data class Esforco(val fimMillis: Long, val totalS: Int, val nome: String)
+
+/**
+ * Circuito em andamento, para os bipes com a tela bloqueada: [avisos] sao (ms desde o inicio,
+ * longo?) de Circuito.avisos; o tempo corre de [inicioMillis] menos [pausaMs] (parado se pausado).
+ */
+data class CircuitoAtivo(val inicioMillis: Long, val pausaMs: Long, val pausadoEm: Long?, val avisos: List<Pair<Long, Boolean>>)
+
 data class TreinoAtivo(
     val treinoNome: String,
     val inicioMillis: Long,
     val descanso: Descanso? = null,
+    val esforco: Esforco? = null,
+    val circuito: CircuitoAtivo? = null,
 )
 
 /**
@@ -48,4 +59,12 @@ class CronometroTreino(private val agora: () -> Long = System::currentTimeMillis
     }
 
     fun encerrarDescanso() = _estado.update { it?.copy(descanso = null) }
+
+    fun iniciarEsforco(segundos: Int, nome: String) = _estado.update { t ->
+        t?.copy(esforco = Esforco(agora() + segundos * 1000L, segundos, nome), descanso = null)
+    }
+
+    fun encerrarEsforco() = _estado.update { it?.copy(esforco = null) }
+
+    fun definirCircuito(circuito: CircuitoAtivo?) = _estado.update { it?.copy(circuito = circuito) }
 }

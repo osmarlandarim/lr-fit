@@ -39,8 +39,9 @@ import kotlinx.coroutines.launch
 
 /**
  * RF05 / RF06 — Notificacao fixa enquanto ha treino em andamento: tempo de treino e contagem do
- * descanso com +15s e Pular. Ao fim do descanso vibra e toca (respeitando o modo silencioso),
- * mesmo com a tela bloqueada. Com o app aberto, so vibra.
+ * descanso com +15s e Pular. Toca os avisos ([Avisos]: bipe e/ou vibracao, como escolhido no
+ * Perfil) do fim do descanso, da serie cronometrada e das fases do circuito, mesmo com a tela
+ * bloqueada.
  *
  * Tipo "specialUse": o cronometro precisa rodar com a tela desligada. Quando a frequencia cardiaca
  * entrar (Fase 2), o tipo passa a ser "health".
@@ -49,6 +50,7 @@ class TreinoService : Service() {
 
     private val escopo = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val cronometro get() = (application as LrFitApp).cronometro
+    private val avisos get() = (application as LrFitApp).avisos
     private var observando = false
     private var alarme: Job? = null
     private var wakeLock: PowerManager.WakeLock? = null
@@ -89,40 +91,61 @@ class TreinoService : Service() {
                 }
             }
         }
-        // Agenda o alerta de fim sempre que o descanso comeca ou muda (+15s, -15s, pular).
+        // Reagenda os avisos quando o descanso, a serie cronometrada ou o circuito mudam
+        // (+15s, pular, pausa do circuito...).
         escopo.launch {
-            cronometro.estado.map { it?.descanso }.distinctUntilChanged().collect { descanso ->
-                alarme?.cancel()
-                liberarWakeLock()
-                if (descanso != null) agendarFim(descanso)
-            }
+            cronometro.estado.map { t -> t?.let { Triple(it.descanso, it.esforco, it.circuito) } }
+                .distinctUntilChanged()
+                .collect { agenda ->
+                    alarme?.cancel()
+                    liberarWakeLock()
+                    if (agenda != null) agendar(agenda.first, agenda.second, agenda.third)
+                }
         }
     }
 
-    private fun agendarFim(descanso: Descanso) {
-        val restante = descanso.fimMillis - System.currentTimeMillis()
-        if (restante <= 0) return
-        NotificationManagerCompat.from(this).cancel(ID_ALERTA)
-        // Mantem a CPU acordada so durante o descanso, para o alerta sair na hora com a tela apagada.
+    /** Um aviso: quando, se e o longo (fim) ou um curto da contagem, e se e o fim do descanso. */
+    private data class Aviso(val emMillis: Long, val longo: Boolean, val fimDescanso: Boolean = false)
+
+    private fun agendar(descanso: Descanso?, esforco: Esforco?, circuito: CircuitoAtivo?) {
+        val agora = System.currentTimeMillis()
+        val lista = mutableListOf<Aviso>()
+        fun contagem(fim: Long, totalS: Int, fimDescanso: Boolean) {
+            if (totalS >= 6) (3 downTo 1).forEach { lista += Aviso(fim - it * 1000L, longo = false) }
+            lista += Aviso(fim, longo = true, fimDescanso = fimDescanso)
+        }
+        descanso?.let { contagem(it.fimMillis, it.totalS, fimDescanso = true) }
+        esforco?.let { contagem(it.fimMillis, it.totalS, fimDescanso = false) }
+        if (circuito != null && circuito.pausadoEm == null) {
+            val base = circuito.inicioMillis + circuito.pausaMs
+            circuito.avisos.forEach { (ms, longo) -> lista += Aviso(base + ms, longo) }
+        }
+        val futuros = lista.filter { it.emMillis > agora }.sortedBy { it.emMillis }
+        if (futuros.isEmpty()) return
+        if (descanso != null) NotificationManagerCompat.from(this).cancel(ID_ALERTA)
+        // Mantem a CPU acordada so ate o ultimo aviso, para ele sair na hora com a tela apagada.
         val pm = getSystemService(POWER_SERVICE) as PowerManager
-        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "LrFit:descanso").apply {
+        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "LrFit:avisos").apply {
             setReferenceCounted(false)
-            acquire(restante + 5_000)
+            acquire(futuros.last().emMillis - agora + 5_000)
         }
         alarme = escopo.launch {
-            delay(restante)
-            alertarFim()
-            cronometro.estado.value?.let { notificar(ID_FIXA, notificacaoFixa(it)) }
+            for (a in futuros) {
+                delay(a.emMillis - System.currentTimeMillis())
+                if (a.longo) avisos.longo() else avisos.curto()
+                if (a.fimDescanso) {
+                    alertarFim()
+                    cronometro.estado.value?.let { notificar(ID_FIXA, notificacaoFixa(it)) }
+                }
+            }
             liberarWakeLock()
         }
     }
 
+    /** Fim do descanso com o app fechado: notificacao (o som e a vibracao ja sairam pelos avisos). */
     private fun alertarFim() {
         val appAberto = ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
-        if (appAberto) {
-            vibrar(this)
-            return
-        }
+        if (appAberto) return
         val alerta = NotificationCompat.Builder(this, CANAL_ALERTA)
             .setSmallIcon(R.drawable.ic_notificacao)
             .setContentTitle("Descanso terminado")
@@ -138,6 +161,7 @@ class TreinoService : Service() {
 
     private fun notificacaoFixa(treino: TreinoAtivo): Notification {
         val descanso = treino.descanso
+        val esforco = treino.esforco
         val agora = System.currentTimeMillis()
         val b = NotificationCompat.Builder(this, CANAL_TREINO)
             .setSmallIcon(R.drawable.ic_notificacao)
@@ -149,6 +173,11 @@ class TreinoService : Service() {
             .setUsesChronometer(true)
             .setShowWhen(true)
         when {
+            esforco != null && esforco.fimMillis > agora -> b
+                .setContentTitle("Série cronometrada · ${esforco.nome}")
+                .setContentText("Ao terminar, a série é marcada e o descanso começa")
+                .setWhen(esforco.fimMillis)
+                .setChronometerCountDown(true)
             descanso != null && descanso.fimMillis > agora -> b
                 .setContentTitle("Descanso · ${treino.treinoNome}")
                 .setContentText(descanso.proximo?.let { "Próximo: $it" } ?: "Próxima série em seguida")
@@ -210,7 +239,9 @@ class TreinoService : Service() {
 
     companion object {
         private const val CANAL_TREINO = "treino_em_andamento"
-        private const val CANAL_ALERTA = "fim_do_descanso"
+        /** Silencioso: o som e a vibracao saem pelos [Avisos] (escolha no Perfil). */
+        private const val CANAL_ALERTA = "fim_do_descanso_aviso"
+        private const val CANAL_ALERTA_ANTIGO = "fim_do_descanso"
         private const val ID_FIXA = 1
         private const val ID_ALERTA = 2
         private const val ACAO_MAIS_15 = "app.lrfit.descanso.MAIS_15"
@@ -229,29 +260,14 @@ class TreinoService : Service() {
                     setShowBadge(false)
                 },
             )
+            nm.deleteNotificationChannel(CANAL_ALERTA_ANTIGO)
             nm.createNotificationChannel(
                 NotificationChannel(CANAL_ALERTA, "Fim do descanso", NotificationManager.IMPORTANCE_HIGH).apply {
-                    description = "Avisa quando o descanso entre séries termina"
-                    enableVibration(true)
-                    vibrationPattern = PADRAO_VIBRACAO
-                    setSound(
-                        RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
-                        AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build(),
-                    )
+                    description = "Mostra quando o descanso entre séries termina (o aviso sonoro é escolhido no Perfil)"
+                    enableVibration(false)
+                    setSound(null, null)
                 },
             )
-        }
-
-        private val PADRAO_VIBRACAO = longArrayOf(0, 300, 150, 300)
-
-        fun vibrar(contexto: Context) {
-            val vibrador = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                contexto.getSystemService(VibratorManager::class.java).defaultVibrator
-            } else {
-                @Suppress("DEPRECATION")
-                contexto.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
-            }
-            vibrador.vibrate(VibrationEffect.createWaveform(PADRAO_VIBRACAO, -1))
         }
     }
 }

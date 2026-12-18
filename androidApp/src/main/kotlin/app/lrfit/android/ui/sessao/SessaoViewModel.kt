@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import app.lrfit.android.descanso.CircuitoAtivo
 import app.lrfit.android.descanso.CronometroTreino
 import app.lrfit.android.descanso.TreinoAtivo
 import app.lrfit.android.ui.Formatos
@@ -42,6 +43,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.delay
 import app.lrfit.android.relogio.PonteRelogio
 import app.lrfit.shared.relogio.CircuitoRelogio
 import app.lrfit.shared.relogio.ComandoRelogio
@@ -85,6 +89,8 @@ data class ExercicioUi(
     val nomeFicha: String? = null,
     /** Como anotar as series do exercicio feito (carga e reps, so reps, tempo, cardio). */
     val medida: TipoMedida = TipoMedida.CARGA_REPS,
+    /** Identifica o cartao na lista (para arrastar e mudar a ordem). */
+    val chave: String = java.util.UUID.randomUUID().toString(),
 ) {
     val cardio: Boolean get() = medida == TipoMedida.TEMPO_DISTANCIA
 
@@ -96,6 +102,14 @@ data class ExercicioUi(
 
     fun nomePrevisto(catalogo: Catalogo): String = nomeFicha?.takeIf { it.isNotBlank() } ?: catalogo.nomeExercicio(previstoId)
     val concluido: Boolean get() = series.isNotEmpty() && series.all { it.feita }
+}
+
+/**
+ * Serie em andamento: [indice] da serie em [ex], desde [inicioMillis]. Com [segundos], conta para
+ * baixo e termina sozinha em [fimMillis]; sem, conta para cima ate tocar em Concluir.
+ */
+data class SerieCronometradaUi(val ex: Int, val indice: Int, val inicioMillis: Long, val segundos: Int?) {
+    val fimMillis: Long? get() = segundos?.let { inicioMillis + it * 1000L }
 }
 
 data class SessaoUi(
@@ -125,6 +139,8 @@ data class SessaoUi(
     val bpm: Int? = null,
     /** Funcional, etapa 2 — Circuito (Tabata, EMOM, AMRAP) em andamento. */
     val circuito: CircuitoUi? = null,
+    /** Serie cronometrada em andamento (ao fim, marca a serie e comeca o descanso). */
+    val serieCronometrada: SerieCronometradaUi? = null,
 ) {
     val seriesFeitas: List<Serie>
         get() = exercicios.flatMap { ex -> ex.series.filter { it.feita }.mapNotNull { serieDe(ex, it) } }
@@ -178,7 +194,21 @@ class SessaoViewModel(
     /** Gravacoes de series em andamento: finalizar espera todas terminarem. */
     private val gravacoes = mutableListOf<Job>()
 
+    /** Contagem da serie cronometrada (cancelada se a serie for cancelada ou concluida antes). */
+    private var esforco: Job? = null
+
     init {
+        // Circuito: os bipes saem do TreinoService (tocam com a tela bloqueada). Ao encerrar pelo
+        // botao, para; ao terminar o tempo, fica ate fechar, para o bipe final sair.
+        viewModelScope.launch {
+            _ui.map { s ->
+                s.circuito?.let { c ->
+                    val terminou = Circuito.posicao(c.fases, c.decorridoMs(agora())).terminou
+                    if (c.encerrado && !terminou) null
+                    else CircuitoAtivo(c.inicioMillis, c.pausaMs, c.pausadoEm, Circuito.avisos(c.fases))
+                }
+            }.distinctUntilChanged().collect { cronometro.definirCircuito(it) }
+        }
         if (relogio != null) {
             // O relogio espelha a tela: cada mudanca (serie, descanso) vai para o pulso.
             viewModelScope.launch {
@@ -605,6 +635,100 @@ class SessaoViewModel(
         if (segundos != null && e.medida == TipoMedida.TEMPO) editarSerie(ex, indice) { it.copy(pesoTexto = segundos.toString()) }
         val atual = _ui.value.exercicios[ex]
         marcar(ex, indice, atual, atual.series[indice], descanso = false)
+    }
+
+    // --- Ordem dos exercicios no treino ---------------------------------------------------
+
+    /**
+     * Leva o exercicio da posicao [de] para [para] (so neste treino; a ficha nao muda). Os
+     * indices guardados (troca aberta, serie cronometrada) acompanham a mudanca.
+     */
+    fun moverExercicio(de: Int, para: Int) {
+        val s = _ui.value
+        if (s.circuito != null || de == para || de !in s.exercicios.indices || para !in s.exercicios.indices) return
+        val lista = s.exercicios.toMutableList().apply { add(para, removeAt(de)) }
+        fun novo(i: Int) = when {
+            i == de -> para
+            de < para && i in (de + 1)..para -> i - 1
+            de > para && i in para until de -> i + 1
+            else -> i
+        }
+        _ui.update {
+            it.copy(
+                exercicios = lista,
+                trocando = it.trocando?.let(::novo),
+                serieCronometrada = it.serieCronometrada?.let { sc -> sc.copy(ex = novo(sc.ex)) },
+            )
+        }
+    }
+
+    // --- Serie cronometrada --------------------------------------------------------------
+
+    /**
+     * Comeca a proxima serie pendente do exercicio (cria uma se todas estiverem feitas). Com
+     * [segundos], conta para baixo e, ao fim, marca a serie sozinha (bipes do TreinoService); sem,
+     * conta para cima ate Concluir. Ao concluir, marca com o que esta preenchido (no exercicio
+     * por tempo, os segundos feitos) e comeca o descanso.
+     */
+    fun cronometrarSerie(ex: Int, segundos: Int?) {
+        val e = _ui.value.exercicios.getOrNull(ex) ?: return
+        if (e.cardio || (segundos != null && segundos <= 0)) return
+        cancelarSerieCronometrada()
+        cronometro.encerrarDescanso()
+        if (e.series.none { !it.feita }) adicionarSerie(ex)
+        val indice = _ui.value.exercicios[ex].series.indexOfFirst { !it.feita }
+        val sc = SerieCronometradaUi(ex, indice, agora(), segundos)
+        _ui.update { it.copy(serieCronometrada = sc, erro = null) }
+        val fim = sc.fimMillis ?: return
+        cronometro.iniciarEsforco(segundos!!, e.nome(dados.catalogo))
+        esforco = viewModelScope.launch {
+            // Um pouco depois do fim, para o bipe longo do TreinoService sair antes do descanso.
+            delay((fim - agora()).coerceAtLeast(0) + 500)
+            concluirSerieCronometrada()
+        }
+    }
+
+    /** Proxima serie a fazer, na ordem do treino (fora o cardio): (exercicio, serie). */
+    fun proximaSerie(): Pair<Int, Int>? {
+        val lista = _ui.value.exercicios
+        lista.forEachIndexed { i, e ->
+            if (e.cardio) return@forEachIndexed
+            val s = e.series.indexOfFirst { !it.feita }
+            if (s >= 0) return i to s
+        }
+        return null
+    }
+
+    /** Conclui agora (antes do tempo) ou quando o tempo acaba. */
+    fun concluirSerieCronometrada() {
+        val sc = _ui.value.serieCronometrada ?: return
+        if (cronometro.estado.value == null) {
+            // O treino terminou ou foi descartado durante a contagem.
+            _ui.update { it.copy(serieCronometrada = null) }
+            return
+        }
+        esforco?.cancel()
+        esforco = null
+        _ui.update { it.copy(serieCronometrada = null) }
+        cronometro.encerrarEsforco()
+        val e = _ui.value.exercicios.getOrNull(sc.ex) ?: return
+        val s = e.series.getOrNull(sc.indice)?.takeIf { !it.feita } ?: return
+        if (e.medida == TipoMedida.TEMPO) {
+            val decorridos = ((agora() - sc.inicioMillis) / 1000).toInt()
+            val feitos = (sc.segundos?.let { minOf(it, decorridos) } ?: decorridos).coerceAtLeast(1)
+            editarSerie(sc.ex, sc.indice) { it.copy(pesoTexto = feitos.toString()) }
+        }
+        val atual = _ui.value.exercicios[sc.ex]
+        marcar(sc.ex, sc.indice, atual, atual.series[sc.indice])
+    }
+
+    fun cancelarSerieCronometrada() {
+        esforco?.cancel()
+        esforco = null
+        if (_ui.value.serieCronometrada != null) {
+            _ui.update { it.copy(serieCronometrada = null) }
+            cronometro.encerrarEsforco()
+        }
     }
 
     // --- RF05: descanso -----------------------------------------------------------------

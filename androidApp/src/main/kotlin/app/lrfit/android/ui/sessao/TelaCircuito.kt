@@ -158,8 +158,6 @@ fun TelaCircuito(ui: SessaoUi, c: CircuitoUi, dados: DadosTreino, vm: SessaoView
     val contexto = LocalContext.current
     var agora by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var confirmarFim by rememberSaveable { mutableStateOf(false) }
-    val som = remember { runCatching { ToneGenerator(AudioManager.STREAM_MUSIC, 90) }.getOrNull() }
-    DisposableEffect(som) { onDispose { som?.release() } }
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -171,20 +169,8 @@ fun TelaCircuito(ui: SessaoUi, c: CircuitoUi, dados: DadosTreino, vm: SessaoView
     val pos = Circuito.posicao(c.fases, c.decorridoMs(agora))
     val fase = c.fases[pos.indice]
 
-    // Bipes: curtos nos 3 ultimos segundos de cada fase; longo e vibracao ao mudar de fase.
-    var ultimoAviso by remember { mutableStateOf(pos.indice to pos.restanteS) }
-    LaunchedEffect(pos.indice, pos.restanteS, c.encerrado) {
-        val anterior = ultimoAviso
-        ultimoAviso = pos.indice to pos.restanteS
-        if (c.pausadoEm != null || anterior == ultimoAviso) return@LaunchedEffect
-        when {
-            c.encerrado || pos.indice != anterior.first -> {
-                som?.startTone(ToneGenerator.TONE_PROP_BEEP2, 600)
-                TreinoService.vibrar(contexto)
-            }
-            pos.restanteS in 1..3 -> som?.startTone(ToneGenerator.TONE_PROP_BEEP, 150)
-        }
-    }
+    // Os bipes (3 curtos no fim de cada fase e um longo na troca) saem do TreinoService, que
+    // continua tocando com a tela bloqueada.
 
     BackHandler { if (c.encerrado) vm.fecharCircuito() else confirmarFim = true }
     if (confirmarFim) {

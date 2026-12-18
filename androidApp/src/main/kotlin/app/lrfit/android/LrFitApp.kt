@@ -77,6 +77,9 @@ class LrFitApp : Application() {
 
     val sincronizador: Sincronizador by lazy { Sincronizador(remoto, banco, usuarioId) }
 
+    /** Bipes e vibracao do descanso, da serie cronometrada e do circuito (escolha no Perfil). */
+    val avisos by lazy { app.lrfit.android.descanso.Avisos(this) }
+
     /** Cronometro do treino e do descanso, compartilhado entre a tela e a notificacao. */
     val cronometro = CronometroTreino()
 
@@ -97,6 +100,7 @@ class LrFitApp : Application() {
         cronometro.encerrarTreino()
         deleteSharedPreferences(app.lrfit.android.ui.sessao.EstadoSaida.ARQUIVO)
         deleteSharedPreferences("lembrete_medidas")
+        deleteSharedPreferences(app.lrfit.android.descanso.Avisos.ARQUIVO)
     }
 
     override fun onCreate() {
