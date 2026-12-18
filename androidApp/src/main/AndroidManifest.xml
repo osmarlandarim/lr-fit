@@ -85,6 +85,10 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+        <!-- Botao "Tomei" da notificacao de suplemento. -->
+        <receiver
+            android:name=".lembrete.LembreteSuplementos$ReceptorTomei"
+            android:exported="false" />
     </application>
 
     <!-- RF17: abrir o app de musica usado por ultimo no treino. -->

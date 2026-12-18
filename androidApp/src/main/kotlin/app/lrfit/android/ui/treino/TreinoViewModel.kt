@@ -72,6 +72,7 @@ sealed interface Rota {
     data object MeusExercicios : Rota
     data class EditarExercicio(val exercicioId: String) : Rota
     data object PainelAdmin : Rota
+    data class Suplementos(val voltar: Rota) : Rota
 }
 
 /** Abas da barra inferior. */

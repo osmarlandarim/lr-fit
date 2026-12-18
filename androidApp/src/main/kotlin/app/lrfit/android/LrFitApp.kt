@@ -16,6 +16,8 @@ import app.lrfit.shared.perfil.PerfilRepositorio
 import app.lrfit.shared.perfil.SupabasePerfilRemoto
 import app.lrfit.shared.supabase.LinksApp
 import app.lrfit.shared.supabase.criarClienteSupabase
+import app.lrfit.shared.suplemento.SupabaseSuplementoRemoto
+import app.lrfit.shared.suplemento.SuplementoRepositorio
 import app.lrfit.shared.treino.FotosExercicio
 import app.lrfit.shared.treino.FotosProgresso
 import app.lrfit.shared.treino.Sincronizador
@@ -66,6 +68,13 @@ class LrFitApp : Application() {
         PerfilRepositorio(SupabasePerfilRemoto(supabase), banco, usuarioId, System::currentTimeMillis)
     }
 
+    /** Suplementos e os dias em que foram tomados (vale sem internet; envia depois). */
+    val suplementos: SuplementoRepositorio by lazy {
+        SuplementoRepositorio(SupabaseSuplementoRemoto(supabase), banco, usuarioId, System::currentTimeMillis) {
+            SincronizacaoWorker.agendar(this)
+        }
+    }
+
     /** Painel do administrador: versao/ultimo acesso e numeros de uso do app. */
     val painelAdmin: PainelAdminRepositorio by lazy { PainelAdminRepositorio(supabase) }
 
@@ -101,6 +110,7 @@ class LrFitApp : Application() {
         deleteSharedPreferences(app.lrfit.android.ui.sessao.EstadoSaida.ARQUIVO)
         deleteSharedPreferences("lembrete_medidas")
         deleteSharedPreferences(app.lrfit.android.descanso.Avisos.ARQUIVO)
+        app.lrfit.android.lembrete.LembreteSuplementos.cancelarTodos(this@LrFitApp)
     }
 
     override fun onCreate() {

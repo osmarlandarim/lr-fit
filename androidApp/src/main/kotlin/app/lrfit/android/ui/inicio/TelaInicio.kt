@@ -55,6 +55,8 @@ class AcoesInicio(
     val aoMontarTreino: () -> Unit,
     /** Treino funcional montado pelo app (exercicios funcionais variados). */
     val aoTreinoFuncional: () -> Unit,
+    /** Perfil › Suplementos. */
+    val aoSuplementos: () -> Unit = {},
 )
 
 /** RF15 — Cartao "Hora de registrar suas medidas" (lembrete vencido). */
@@ -136,6 +138,7 @@ private fun Conteudo(dados: DadosTreino, pendentes: Long, lembrete: LembreteInic
         if (ficha != null && aberta == null) {
             item { app.lrfit.android.ui.ciclo.CartaoCicloInicio(dados, acoes.aoEditarFicha, acoes.aoImportarPdf) }
         }
+        if (aberta == null) item { app.lrfit.android.ui.suplementos.CartaoSuplementosHoje(dados, acoes.aoSuplementos) }
 
         if (ficha == null) {
             if (aberta == null) item { CartaoTipoDoDia(acoes) }

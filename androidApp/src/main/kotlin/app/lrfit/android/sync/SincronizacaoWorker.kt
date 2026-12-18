@@ -20,14 +20,21 @@ import java.util.concurrent.TimeUnit
  */
 class SincronizacaoWorker(contexto: Context, parametros: WorkerParameters) : CoroutineWorker(contexto, parametros) {
 
-    override suspend fun doWork(): Result = try {
-        (applicationContext as LrFitApp).sincronizador.sincronizar()
-        Result.success()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        Log.w(TAG, "Sincronização falhou; nova tentativa depois", e)
-        Result.retry()
+    override suspend fun doWork(): Result {
+        val app = applicationContext as LrFitApp
+        var falhou = false
+        // Treino e suplementos sao independentes: a falha de um nao segura o outro.
+        for (passo in listOf<suspend () -> Unit>({ app.sincronizador.sincronizar() }, { app.suplementos.sincronizar() })) {
+            try {
+                passo()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Sincronização falhou; nova tentativa depois", e)
+                falhou = true
+            }
+        }
+        return if (falhou) Result.retry() else Result.success()
     }
 
     companion object {

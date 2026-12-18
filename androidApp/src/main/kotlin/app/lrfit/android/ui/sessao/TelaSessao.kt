@@ -363,6 +363,7 @@ fun TelaSessao(
             if (ui.erro != null) {
                 item { Mensagem(ui.erro, erro = true) }
             }
+            item { app.lrfit.android.ui.suplementos.LembreteSuplementosTreino() }
             ui.avisoFicha?.let { aviso ->
                 item {
                     Column {

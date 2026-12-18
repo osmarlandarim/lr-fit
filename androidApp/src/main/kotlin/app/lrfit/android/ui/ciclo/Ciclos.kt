@@ -14,6 +14,11 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.lrfit.android.LrFitApp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.lrfit.android.ui.Formatos
@@ -111,6 +116,13 @@ fun CartaoCicloInicio(dados: DadosTreino, aoEditarFicha: () -> Unit, aoImportarP
 fun CartaoCiclosEvolucao(dados: DadosTreino) {
     val resumos = CiclosApp.comparacao(dados)
     if (resumos.isEmpty()) return
+    val suplementos by (LocalContext.current.applicationContext as LrFitApp).suplementos.dados.collectAsStateWithLifecycle()
+    val diasTreino = remember(dados) { app.lrfit.android.ui.suplementos.SuplementosApp.diasTreino(dados) }
+    val linhaSuplementos = { r: CicloTreino.Resumo ->
+        app.lrfit.android.ui.suplementos.textoSuplementosCiclo(
+            suplementos.suplementos, suplementos.tomados, diasTreino, r.ciclo.inicioDia, r.ciclo.fimDia ?: CiclosApp.hoje(),
+        )
+    }
     val atual = resumos.first()
     val anterior = resumos.getOrNull(1)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -124,7 +136,7 @@ fun CartaoCiclosEvolucao(dados: DadosTreino) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 resumos.forEachIndexed { i, r ->
                     if (i > 0) HorizontalDivider()
-                    LinhaCiclo(r, if (i == 0) anterior else null)
+                    LinhaCiclo(r, if (i == 0) anterior else null, linhaSuplementos(r))
                 }
             }
         }
@@ -145,7 +157,7 @@ fun CartaoCiclosEvolucao(dados: DadosTreino) {
 }
 
 @Composable
-private fun LinhaCiclo(r: CicloTreino.Resumo, anterior: CicloTreino.Resumo?) {
+private fun LinhaCiclo(r: CicloTreino.Resumo, anterior: CicloTreino.Resumo?, suplementos: String?) {
     val c = r.ciclo
     val periodo = CiclosApp.data(c.inicioDia) + " a " + (c.fimDia?.let(CiclosApp::data) ?: "hoje")
     val semanas = (r.dias / 7.0).let { if (it < 1) "${r.dias} " + (if (r.dias == 1) "dia" else "dias") else "${it.roundToInt()} " + if (it.roundToInt() == 1) "semana" else "semanas" }
@@ -161,6 +173,9 @@ private fun LinhaCiclo(r: CicloTreino.Resumo, anterior: CicloTreino.Resumo?) {
             ).joinToString(" · "),
             style = MaterialTheme.typography.bodyMedium,
         )
+        if (suplementos != null) {
+            Text("Suplementos: $suplementos", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 

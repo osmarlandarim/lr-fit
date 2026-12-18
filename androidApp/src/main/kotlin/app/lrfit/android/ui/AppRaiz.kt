@@ -227,6 +227,9 @@ private fun Tela(rota: Rota, conta: EstadoSessao.Logado, vms: AppVms, escolhas: 
     val irPara: (Rota) -> Unit = vms.treino::irPara
     val irParaInicio = { irPara(Rota.Inicio) }
 
+    // Lembretes dos suplementos: reagenda quando a lista ou as marcacoes de hoje mudam.
+    app.lrfit.android.ui.suplementos.ManterLembretesSuplementos()
+
     // RF15 — Lembrete de medidas: reagenda quando as medidas ou a escolha mudam.
     val lembrete = (contexto.applicationContext as LrFitApp).lembreteMedidas
     val fotosProgresso = (contexto.applicationContext as LrFitApp).fotosProgresso
@@ -325,6 +328,7 @@ private fun Tela(rota: Rota, conta: EstadoSessao.Logado, vms: AppVms, escolhas: 
                     }
                 },
                 aoVerTreino = { treino -> treino.id?.let { irPara(Rota.VerTreino(it)) } },
+                aoSuplementos = { irPara(Rota.Suplementos(Rota.Inicio)) },
                 aoImportarPdf = importarPdf,
                 aoContinuar = {
                     val aberta = dados?.sessaoAberta
@@ -431,6 +435,7 @@ private fun Tela(rota: Rota, conta: EstadoSessao.Logado, vms: AppVms, escolhas: 
             aoVoltar = { irPara(rota.voltar) },
             mostrarVoltar = rota.aba == null,
             fotos = perfil?.fotos.orEmpty(),
+            aoSuplementos = { irPara(Rota.Suplementos(rota)) },
         )
         Rota.Perfil -> {
             LaunchedEffect(Unit) { lrFit.painelAdmin.verificar() }
@@ -461,6 +466,7 @@ private fun Tela(rota: Rota, conta: EstadoSessao.Logado, vms: AppVms, escolhas: 
                     RascunhoMedida.apagarTudo(contexto)
                     Rascunhos.apagarTudo(contexto)
                     lrFit.painelAdmin.aoSair()
+                    app.lrfit.android.lembrete.LembreteSuplementos.cancelarTodos(contexto)
                     vms.auth.sair()
                 },
                 aoExportar = { vms.auth.exportarDados { json -> ExportarDados.compartilhar(contexto, json) } },
@@ -472,10 +478,12 @@ private fun Tela(rota: Rota, conta: EstadoSessao.Logado, vms: AppVms, escolhas: 
                 },
                 aoFecharErroConta = vms.auth::limparErroConta,
                 aoPainelAdmin = { irPara(Rota.PainelAdmin) },
+                aoSuplementos = { irPara(Rota.Suplementos(Rota.Perfil)) },
             ),
         )
         }
         Rota.PainelAdmin -> TelaPainelAdmin(lrFit.painelAdmin, aoVoltar = { irPara(Rota.Perfil) })
+        is Rota.Suplementos -> app.lrfit.android.ui.suplementos.TelaSuplementos(dados, aoVoltar = { irPara(rota.voltar) })
         Rota.EditarPerfil -> if (perfil == null) Carregando() else TelaEditarPerfil(
             perfil = perfil.perfil,
             salvando = perfilUi.salvando,

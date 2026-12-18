@@ -112,6 +112,7 @@ fun TelaEvolucao(
     mostrarVoltar: Boolean = true,
     /** RF15 — Fotos de progresso, para o relatorio em PDF. */
     fotos: List<FotoProgresso> = emptyList(),
+    aoSuplementos: () -> Unit = {},
 ) {
     BackHandler(onBack = aoVoltar)
     var relatorio by rememberSaveable { mutableStateOf(false) }
@@ -133,7 +134,7 @@ fun TelaEvolucao(
     ) { padding ->
         val modifier = Modifier.fillMaxSize().padding(padding)
         if (exercicioId == null) {
-            VisaoGeral(dados, medidas, perfil, aoAbrirExercicio, aoAbrirMedidas, modifier)
+            VisaoGeral(dados, medidas, perfil, aoAbrirExercicio, aoAbrirMedidas, aoSuplementos, modifier)
         } else {
             DoExercicio(dados, exercicioId, metrica, aoMudarMetrica, periodo, aoMudarPeriodo, aoAbrirSessao, modifier)
         }
@@ -141,7 +142,7 @@ fun TelaEvolucao(
 }
 
 @Composable
-private fun VisaoGeral(dados: DadosTreino, medidas: List<Medida>, perfil: Perfil?, aoAbrirExercicio: (String) -> Unit, aoAbrirMedidas: () -> Unit, modifier: Modifier) {
+private fun VisaoGeral(dados: DadosTreino, medidas: List<Medida>, perfil: Perfil?, aoAbrirExercicio: (String) -> Unit, aoAbrirMedidas: () -> Unit, aoSuplementos: () -> Unit, modifier: Modifier) {
     val historico = dados.historico
     val mes = YearMonth.now()
     val inicioMes = Datas.inicio(mes.atDay(1))
@@ -202,6 +203,7 @@ private fun VisaoGeral(dados: DadosTreino, medidas: List<Medida>, perfil: Perfil
         item { PesoCorporal(medidas, aoAbrirMedidas) }
             item { MedidasCorporais(medidas, aoAbrirMedidas) }
         item { app.lrfit.android.ui.ciclo.CartaoCiclosEvolucao(dados) }
+        item { app.lrfit.android.ui.suplementos.CartaoSuplementosEvolucao(dados, medidas, aoSuplementos) }
 
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

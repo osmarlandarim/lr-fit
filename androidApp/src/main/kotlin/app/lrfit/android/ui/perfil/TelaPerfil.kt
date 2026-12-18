@@ -66,6 +66,7 @@ class AcoesPerfil(
     val aoExcluirConta: () -> Unit = {},
     val aoFecharErroConta: () -> Unit = {},
     val aoPainelAdmin: () -> Unit = {},
+    val aoSuplementos: () -> Unit = {},
 )
 
 /** RF09 — Aba Perfil: dados pessoais, corpo, preferencias e conta. */
@@ -227,6 +228,7 @@ private fun Conteudo(
                 acoes.aoMeusExercicios,
             )
         }
+        item { app.lrfit.android.ui.suplementos.ItemPerfilSuplementos(acoes.aoSuplementos) }
 
         item { Secao("Preferências") }
         item { Linha("Descanso padrão", Formatos.cronometro(p.descansoPadraoS.toLong()), acoes.aoEditar) }
