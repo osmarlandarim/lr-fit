@@ -54,6 +54,7 @@ import app.lrfit.android.ui.inicio.TelaInicio
 import app.lrfit.android.ui.inicio.TelaVerTreino
 import app.lrfit.android.ui.perfil.AcoesPerfil
 import app.lrfit.android.ui.perfil.PerfilViewModel
+import app.lrfit.android.ui.perfil.RascunhoMedida
 import app.lrfit.android.ui.perfil.TelaEditarPerfil
 import app.lrfit.android.ui.perfil.TelaMedidas
 import app.lrfit.android.ui.perfil.PreferenciaMedidas
@@ -443,6 +444,7 @@ private fun Tela(rota: Rota, conta: EstadoSessao.Logado, vms: AppVms, escolhas: 
                 aoSair = {
                     vms.sessao.encerrar()
                     vms.treino.irPara(Rota.Inicio)
+                    RascunhoMedida.apagarTudo(contexto)
                     vms.auth.sair()
                 },
                 aoExportar = { vms.auth.exportarDados { json -> ExportarDados.compartilhar(contexto, json) } },
@@ -514,10 +516,22 @@ private fun Tela(rota: Rota, conta: EstadoSessao.Logado, vms: AppVms, escolhas: 
             novoId = vms.perfil::novoIdMedida,
             salvando = perfilUi.salvando,
             erro = perfilUi.erroAoSalvar,
-            aoSalvar = { m -> vms.perfil.salvarMedida(m) { irPara(rota.voltar) } },
-            aoApagar = { id -> vms.perfil.apagarMedida(id) { irPara(rota.voltar) } },
+            aoSalvar = { m ->
+                val alvo = if (rota.medidaId == null) RascunhoMedida.alvo(null) else m.id
+                vms.perfil.salvarMedida(m) {
+                    RascunhoMedida.apagar(contexto, conta.usuarioId, alvo)
+                    irPara(rota.voltar)
+                }
+            },
+            aoApagar = { id ->
+                vms.perfil.apagarMedida(id) {
+                    RascunhoMedida.apagar(contexto, conta.usuarioId, id)
+                    irPara(rota.voltar)
+                }
+            },
             aoVoltar = { irPara(rota.voltar) },
             doisLadosInicial = PreferenciaMedidas.doisLados(contexto) ?: CampoMedida.usaDoisLados(perfil.medidas),
+            usuarioId = conta.usuarioId,
         )
         Rota.MeusExercicios -> if (dados == null) Carregando() else TelaMeusExercicios(
             catalogo = dados.catalogo,
