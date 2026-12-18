@@ -65,12 +65,13 @@ class AcoesPerfil(
     val aoExportar: () -> Unit = {},
     val aoExcluirConta: () -> Unit = {},
     val aoFecharErroConta: () -> Unit = {},
+    val aoPainelAdmin: () -> Unit = {},
 )
 
 /** RF09 — Aba Perfil: dados pessoais, corpo, preferencias e conta. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TelaPerfil(conta: EstadoSessao.Logado, ui: PerfilUi, contaUi: ContaUi, exerciciosProprios: Int, acoes: AcoesPerfil) {
+fun TelaPerfil(conta: EstadoSessao.Logado, ui: PerfilUi, contaUi: ContaUi, exerciciosProprios: Int, acoes: AcoesPerfil, admin: Boolean = false) {
     var confirmarSaida by rememberSaveable { mutableStateOf(false) }
     var confirmarExclusao by rememberSaveable { mutableStateOf(false) }
     Scaffold(topBar = { TopAppBar(title = { Text("Perfil") }) }) { padding ->
@@ -89,6 +90,7 @@ fun TelaPerfil(conta: EstadoSessao.Logado, ui: PerfilUi, contaUi: ContaUi, exerc
                 aoSair = { confirmarSaida = true },
                 aoExcluir = { confirmarExclusao = true },
                 Modifier.padding(padding),
+                admin = admin,
             )
         }
     }
@@ -127,6 +129,7 @@ private fun Conteudo(
     aoSair: () -> Unit,
     aoExcluir: () -> Unit,
     modifier: Modifier,
+    admin: Boolean = false,
 ) {
     val p = dados.perfil
     val peso = Corpo.atual(dados.medidas, CampoMedida.PESO)
@@ -247,6 +250,10 @@ private fun Conteudo(
                 acoes.aoExportar.takeIf { !contaUi.exportando },
             )
         }
+        if (admin) {
+            item { Secao("Administração") }
+            item { Linha("Painel do app", "Usuários, treinos e versões em uso", acoes.aoPainelAdmin) }
+        }
         item { Secao("Sobre") }
         item { Linha("Versão do app", textoVersao(), null) }
         item {
@@ -341,6 +348,13 @@ private fun juntar(itens: List<String>): String? = when (itens.size) {
 }
 
 /** "0.2.0 · 17/12/2026 · 251e563" (+ "· teste" no app de teste): versao, data e commit do build. */
+/** "0.2.0 · 251e563" (+ "· teste"): o que o app grava como versao para o painel do administrador. */
+internal fun versaoCurta(): String = listOfNotNull(
+    app.lrfit.android.BuildConfig.VERSION_NAME,
+    app.lrfit.android.BuildConfig.COMMIT.ifBlank { null },
+    "teste".takeIf { app.lrfit.android.BuildConfig.DEBUG },
+).joinToString(" · ")
+
 private fun textoVersao(): String {
     val data = app.lrfit.android.BuildConfig.DATA_COMMIT.split("-").takeIf { it.size == 3 }?.let { (a, m, d) -> "$d/$m/$a" }
     return listOfNotNull(

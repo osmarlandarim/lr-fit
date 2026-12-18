@@ -58,6 +58,8 @@ import app.lrfit.android.ui.perfil.RascunhoMedida
 import app.lrfit.android.ui.ficha.chaveRascunhoFicha
 import app.lrfit.android.ui.perfil.TelaEditarPerfil
 import app.lrfit.android.ui.perfil.TelaMedidas
+import app.lrfit.android.ui.perfil.versaoCurta
+import app.lrfit.android.ui.admin.TelaPainelAdmin
 import app.lrfit.android.ui.perfil.PreferenciaMedidas
 import app.lrfit.android.ui.perfil.TelaCompararDatas
 import app.lrfit.android.ui.perfil.TelaNovasFotos
@@ -111,6 +113,7 @@ fun AppRaiz(
                 Rascunhos.trocarUsuario(contextoApp, logado.usuarioId)
                 treinoViewModel.usuarioLogado(logado.usuarioId)
                 perfilViewModel.usuarioLogado(logado.usuarioId)
+                (contextoApp.applicationContext as LrFitApp).painelAdmin.aoEntrar(versaoCurta())
             }
             val sugestaoViewModel: SugestaoViewModel = viewModel()
             val app = LocalContext.current.applicationContext as LrFitApp
@@ -213,6 +216,8 @@ private fun Tela(rota: Rota, conta: EstadoSessao.Logado, vms: AppVms, escolhas: 
     val importarUi by vms.importar.ui.collectAsStateWithLifecycle()
     val contaUi by vms.auth.conta.collectAsStateWithLifecycle()
     val contexto = LocalContext.current
+    val lrFit = contexto.applicationContext as LrFitApp
+    val admin by lrFit.painelAdmin.admin.collectAsStateWithLifecycle()
     val dados = treinoUi.dados
     val perfil = perfilUi.dados
     var mesHistorico by escolhas.mesHistorico
@@ -429,6 +434,7 @@ private fun Tela(rota: Rota, conta: EstadoSessao.Logado, vms: AppVms, escolhas: 
         )
         Rota.Perfil -> TelaPerfil(
             conta = conta,
+            admin = admin,
             ui = perfilUi,
             contaUi = contaUi,
             exerciciosProprios = dados?.catalogo?.proprios()?.size ?: 0,
@@ -452,6 +458,7 @@ private fun Tela(rota: Rota, conta: EstadoSessao.Logado, vms: AppVms, escolhas: 
                     vms.treino.irPara(Rota.Inicio)
                     RascunhoMedida.apagarTudo(contexto)
                     Rascunhos.apagarTudo(contexto)
+                    lrFit.painelAdmin.aoSair()
                     vms.auth.sair()
                 },
                 aoExportar = { vms.auth.exportarDados { json -> ExportarDados.compartilhar(contexto, json) } },
@@ -462,8 +469,10 @@ private fun Tela(rota: Rota, conta: EstadoSessao.Logado, vms: AppVms, escolhas: 
                     }
                 },
                 aoFecharErroConta = vms.auth::limparErroConta,
+                aoPainelAdmin = { irPara(Rota.PainelAdmin) },
             ),
         )
+        Rota.PainelAdmin -> TelaPainelAdmin(lrFit.painelAdmin, aoVoltar = { irPara(Rota.Perfil) })
         Rota.EditarPerfil -> if (perfil == null) Carregando() else TelaEditarPerfil(
             perfil = perfil.perfil,
             salvando = perfilUi.salvando,

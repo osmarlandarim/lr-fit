@@ -8,6 +8,7 @@ import app.lrfit.android.lembrete.LembreteMedidasAparelho
 import app.lrfit.android.musica.ControleMusica
 import app.lrfit.android.relogio.PonteRelogio
 import app.lrfit.android.sync.SincronizacaoWorker
+import app.lrfit.shared.admin.PainelAdminRepositorio
 import app.lrfit.shared.auth.AuthRepositorio
 import app.lrfit.shared.auth.SupabaseAuthRepositorio
 import app.lrfit.shared.db.BancoLrFit
@@ -64,6 +65,9 @@ class LrFitApp : Application() {
     val perfilRepositorio: PerfilRepositorio by lazy {
         PerfilRepositorio(SupabasePerfilRemoto(supabase), banco, usuarioId, System::currentTimeMillis)
     }
+
+    /** Painel do administrador: versao/ultimo acesso e numeros de uso do app. */
+    val painelAdmin: PainelAdminRepositorio by lazy { PainelAdminRepositorio(supabase) }
 
     /** RF16 — Fotos de aparelho dos exercicios da usuaria. */
     val fotos: FotosAparelho by lazy { FotosAparelho(this, FotosExercicio(supabase)) }
