@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- App de teste: mesmo logo sobre fundo roxo, para nao confundir com o app normal. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient android:angle="315" android:startColor="#FF5B2E8C" android:endColor="#FF1A0B2E" />
+</shape>
