@@ -15,7 +15,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -144,7 +147,25 @@ private class Escolhas(
     val historicoEmLista: MutableState<Boolean>,
     val metrica: MutableState<Evolucao.Metrica>,
     val periodo: MutableState<Periodo>,
+    /** Estado guardado de cada tela (rolagem), para voltar onde estava. */
+    val estados: SaveableStateHolder,
+    /** Chaves de telas que nao guardam estado (apagadas ao sair delas). */
+    val temporarias: MutableSet<String>,
 )
+
+/** Telas que guardam a rolagem ao voltar para elas; nulo = abre do zero (formularios, treino). */
+private fun Rota.chaveEstado(): String? = when (this) {
+    Rota.Inicio -> "inicio"
+    Rota.Historico -> "historico"
+    Rota.Perfil -> "perfil"
+    is Rota.Evolucao -> "evolucao:$exercicioId"
+    is Rota.DetalheSessao -> "detalhe:$sessaoId"
+    is Rota.Medidas -> "medidas"
+    is Rota.FotosProgresso -> "fotos"
+    Rota.MeusExercicios -> "meus-exercicios"
+    is Rota.Suplementos -> "suplementos"
+    else -> null
+}
 
 private val ABAS = listOf(
     Triple(Aba.INICIO, "Início", R.drawable.ic_inicio),
@@ -168,6 +189,8 @@ private fun AppLogado(conta: EstadoSessao.Logado, vms: AppVms) {
         historicoEmLista = rememberSaveable { mutableStateOf(false) },
         metrica = rememberSaveable { mutableStateOf(Evolucao.Metrica.CARGA) },
         periodo = rememberSaveable { mutableStateOf(Periodo.MESES_3) },
+        estados = rememberSaveableStateHolder(),
+        temporarias = remember { mutableSetOf() },
     )
     // Relogio: o treino do dia vai para o Tile (atualiza quando os dados recarregam).
     val app = LocalContext.current.applicationContext as LrFitApp
@@ -298,6 +321,13 @@ private fun Tela(rota: Rota, conta: EstadoSessao.Logado, vms: AppVms, escolhas: 
         )
     }
 
+    // Telas de lista voltam na mesma rolagem; as demais (formularios, treino) abrem do zero.
+    val chaveEstado = rota.chaveEstado() ?: "tela:$rota"
+    LaunchedEffect(chaveEstado) {
+        escolhas.temporarias.filter { it != chaveEstado }.forEach { escolhas.estados.removeState(it); escolhas.temporarias.remove(it) }
+        if (rota.chaveEstado() == null) escolhas.temporarias.add(chaveEstado)
+    }
+    escolhas.estados.SaveableStateProvider(chaveEstado) {
     when (rota) {
         Rota.Inicio -> TelaInicio(
             subtitulo = perfil?.perfil?.nome?.trim()?.takeIf { it.isNotEmpty() }?.let { "Olá, ${it.substringBefore(' ')}" },
@@ -655,6 +685,7 @@ private fun Tela(rota: Rota, conta: EstadoSessao.Logado, vms: AppVms, escolhas: 
                 )
             }
         }
+    }
     }
 }
 
