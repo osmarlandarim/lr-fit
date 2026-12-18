@@ -56,14 +56,30 @@ class PainelAdminRepositorio(private val supabase: SupabaseClient) {
 
     private val json = Json { ignoreUnknownKeys = true }
 
+    /** Conta a que o valor de [admin] se refere (troca de conta zera). */
+    private var conta: String? = null
+
     /** Ao entrar no app: grava versao e ultimo acesso e descobre se a conta e administradora. */
-    suspend fun aoEntrar(versao: String) {
-        _admin.value = false
-        tentar { supabase.postgrest.rpc("registrar_acesso", buildJsonObject { put("p_versao", versao) }) }
-        tentar { _admin.value = supabase.postgrest.rpc("sou_administrador").decodeAs<Boolean>() }
+    suspend fun aoEntrar(usuarioId: String, versao: String) {
+        if (conta != usuarioId) {
+            conta = usuarioId
+            _admin.value = false
+        }
+        tentar("registrar_acesso") { supabase.postgrest.rpc("registrar_acesso", buildJsonObject { put("p_versao", versao) }) }
+        verificar()
+    }
+
+    /** Pergunta de novo ao banco (ao abrir o Perfil). Sem resposta, mantem o ultimo valor da mesma conta. */
+    suspend fun verificar() {
+        val usuarioId = conta ?: return
+        tentar("sou_administrador") {
+            val resposta = supabase.postgrest.rpc("sou_administrador").data.trim()
+            if (conta == usuarioId) _admin.value = resposta == "true"
+        }
     }
 
     fun aoSair() {
+        conta = null
         _admin.value = false
     }
 
@@ -77,13 +93,14 @@ class PainelAdminRepositorio(private val supabase: SupabaseClient) {
             Result.failure(e)
         }
 
-    private suspend fun tentar(bloco: suspend () -> Unit) {
+    private suspend fun tentar(nome: String, bloco: suspend () -> Unit) {
         try {
             bloco()
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
-            // Sem rede ou falha: tenta de novo na proxima abertura.
+        } catch (e: Exception) {
+            // Sem rede ou falha: tenta de novo na proxima abertura do app ou do Perfil.
+            println("LrFitAdmin: falha em $nome: ${e::class.simpleName}: ${e.message?.take(200)}")
         }
     }
 }

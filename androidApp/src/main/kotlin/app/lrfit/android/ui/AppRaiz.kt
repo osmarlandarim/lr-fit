@@ -113,7 +113,7 @@ fun AppRaiz(
                 Rascunhos.trocarUsuario(contextoApp, logado.usuarioId)
                 treinoViewModel.usuarioLogado(logado.usuarioId)
                 perfilViewModel.usuarioLogado(logado.usuarioId)
-                (contextoApp.applicationContext as LrFitApp).painelAdmin.aoEntrar(versaoCurta())
+                (contextoApp.applicationContext as LrFitApp).painelAdmin.aoEntrar(logado.usuarioId, versaoCurta())
             }
             val sugestaoViewModel: SugestaoViewModel = viewModel()
             val app = LocalContext.current.applicationContext as LrFitApp
@@ -432,7 +432,9 @@ private fun Tela(rota: Rota, conta: EstadoSessao.Logado, vms: AppVms, escolhas: 
             mostrarVoltar = rota.aba == null,
             fotos = perfil?.fotos.orEmpty(),
         )
-        Rota.Perfil -> TelaPerfil(
+        Rota.Perfil -> {
+            LaunchedEffect(Unit) { lrFit.painelAdmin.verificar() }
+            TelaPerfil(
             conta = conta,
             admin = admin,
             ui = perfilUi,
@@ -472,6 +474,7 @@ private fun Tela(rota: Rota, conta: EstadoSessao.Logado, vms: AppVms, escolhas: 
                 aoPainelAdmin = { irPara(Rota.PainelAdmin) },
             ),
         )
+        }
         Rota.PainelAdmin -> TelaPainelAdmin(lrFit.painelAdmin, aoVoltar = { irPara(Rota.Perfil) })
         Rota.EditarPerfil -> if (perfil == null) Carregando() else TelaEditarPerfil(
             perfil = perfil.perfil,
