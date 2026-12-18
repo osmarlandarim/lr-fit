@@ -39,7 +39,16 @@ data class EditorFichaUi(
     val erro: String? = null,
     /** Houve alteracao desde que o editor abriu (para avisar ao sair sem salvar). */
     val alterada: Boolean = false,
-)
+    /** Ficha como estava salva ao abrir (nula = ficha nova). */
+    val original: Ficha? = null,
+    /** Abriu com as alteracoes de uma vez em que o app fechou sem salvar. */
+    val recuperado: Boolean = false,
+) {
+    /** Chave do rascunho: uma por ficha (outra ficha importada nao recebe o rascunho da anterior). */
+    val chaveRascunho: String get() = chaveRascunhoFicha(original?.id)
+}
+
+fun chaveRascunhoFicha(fichaId: String?) = "ficha:" + (fichaId ?: "nova")
 
 data class NovoExercicioUi(
     val nome: String = "",
@@ -97,10 +106,19 @@ class EditorFichaViewModel(
     val ui: StateFlow<EditorFichaUi> = _ui.asStateFlow()
 
     /** Abre o editor com a ficha atual, ou com uma ficha nova so com o treino A (os demais entram por "+ Treino"). */
-    fun abrir(fichaAtual: Ficha?) {
+    fun abrir(fichaAtual: Ficha?, rascunho: Ficha? = null) {
         val ficha = fichaAtual ?: Ficha(nome = "Minha ficha", treinos = listOf(Treino(nome = "A")))
-        _ui.value = EditorFichaUi(ficha = ficha)
+        val recuperada = rascunho?.takeIf { it != ficha && it.id == fichaAtual?.id }
+        _ui.value = EditorFichaUi(
+            ficha = recuperada ?: ficha,
+            original = fichaAtual,
+            alterada = recuperada != null,
+            recuperado = recuperada != null,
+        )
     }
+
+    /** Descarta as alteracoes recuperadas e volta a ficha como esta salva. */
+    fun descartarRascunho() = abrir(_ui.value.original)
 
     fun alterarNomeFicha(nome: String) = editarFicha { it.copy(nome = nome) }
 

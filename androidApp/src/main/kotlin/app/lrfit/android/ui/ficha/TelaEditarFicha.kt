@@ -41,6 +41,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.lrfit.android.R
+import app.lrfit.android.ui.AvisoRascunho
+import app.lrfit.android.ui.GuardarRascunho
+import app.lrfit.android.ui.Rascunhos
 import app.lrfit.android.ui.Formatos
 import app.lrfit.android.ui.auth.Mensagem
 import app.lrfit.android.ui.treino.TelaEscolherExercicio
@@ -66,6 +69,11 @@ fun TelaEditarFicha(
     aoImportarPdf: () -> Unit,
 ) {
     val treino = ui.ficha.treinos.getOrNull(ui.treinoAtual)
+    // Se o Android fechar o app no meio da edicao, as alteracoes voltam ao abrir o editor de novo.
+    GuardarRascunho(
+        ui.chaveRascunho,
+        if (ui.alterada) Rascunhos.json.encodeToString(app.lrfit.shared.domain.Ficha.serializer(), ui.ficha) else null,
+    )
 
     val novo = ui.novoExercicio
     if (novo != null) {
@@ -146,6 +154,7 @@ fun TelaEditarFicha(
             item {
                 Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (ui.erro != null) Mensagem(ui.erro, erro = true)
+                    if (ui.recuperado) AvisoRascunho("Descartar alterações", vm::descartarRascunho)
                     OutlinedTextField(
                         value = ui.ficha.nome,
                         onValueChange = vm::alterarNomeFicha,

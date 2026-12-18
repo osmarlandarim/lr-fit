@@ -27,6 +27,9 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.lrfit.android.R
+import app.lrfit.android.ui.AvisoRascunho
+import app.lrfit.android.ui.GuardarRascunho
+import app.lrfit.android.ui.Rascunhos
 import app.lrfit.android.ui.auth.BotaoPrincipal
 import app.lrfit.android.ui.auth.Mensagem
 import app.lrfit.android.ui.exercicios.CampoFotoAparelho
@@ -67,7 +70,11 @@ fun TelaNovoExercicio(
     textoSalvar = textoSalvar,
     aoSalvar = aoSalvar,
     aoVoltar = vm::fecharNovoExercicio,
+    chaveRascunho = CHAVE_EXERCICIO_NOVO,
 )
+
+/** Rascunho do formulario de exercicio novo (no editor da ficha e no treino). */
+const val CHAVE_EXERCICIO_NOVO = "exercicio:novo"
 
 /** Formulario de exercicio proprio, usado no cadastro e na edicao ([rodape]: acoes extras). */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -81,8 +88,11 @@ fun FormularioExercicio(
     aoSalvar: () -> Unit,
     aoVoltar: () -> Unit,
     rodape: @Composable () -> Unit = {},
+    /** Guarda o que foi digitado se o Android fechar o app (nulo = sem rascunho). */
+    chaveRascunho: String? = null,
 ) {
     BackHandler(onBack = aoVoltar)
+    if (chaveRascunho != null) RascunhoDoFormulario(chaveRascunho, ui, aoMudar)
     val musculos = catalogo.musculos.values.sortedBy { it.nome }
 
     Scaffold(
@@ -102,6 +112,12 @@ fun FormularioExercicio(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (ui.erro != null) Mensagem(ui.erro, erro = true)
+            if (chaveRascunho != null && RascunhoExercicio.recuperado.value == chaveRascunho) {
+                AvisoRascunho("Descartar e começar de novo", {
+                    RascunhoExercicio.inicial?.let { i -> aoMudar { i } }
+                    RascunhoExercicio.recuperado.value = null
+                })
+            }
 
             OutlinedTextField(
                 value = ui.nome,
@@ -194,4 +210,66 @@ fun FormularioExercicio(
             rodape()
         }
     }
+}
+
+/** Estado do rascunho do formulario aberto (so um formulario de exercicio fica aberto por vez). */
+internal object RascunhoExercicio {
+    /** Chave do formulario que abriu com um rascunho recuperado (mostra o aviso). */
+    val recuperado = androidx.compose.runtime.mutableStateOf<String?>(null)
+
+    /** Formulario como abriu, antes do rascunho (para "Descartar e começar de novo"). */
+    var inicial: NovoExercicioUi? = null
+
+    fun mapa(u: NovoExercicioUi) = mapOf(
+        "nome" to u.nome,
+        "musculo" to u.musculoPrincipal.orEmpty(),
+        "secundarios" to u.secundarios.sorted().joinToString(","),
+        "equipamento" to u.equipamento.name,
+        "incremento" to u.incrementoTexto,
+        "descricao" to u.descricao,
+        "medida" to u.medida.name,
+        "funcional" to u.funcional.toString(),
+    )
+
+    fun aplicar(u: NovoExercicioUi, m: Map<String, String>) = u.copy(
+        nome = m["nome"] ?: u.nome,
+        musculoPrincipal = m["musculo"]?.ifEmpty { null } ?: u.musculoPrincipal,
+        secundarios = m["secundarios"]?.split(",")?.filter { it.isNotEmpty() }?.toSet() ?: u.secundarios,
+        equipamento = m["equipamento"]?.let { n -> Equipamento.entries.firstOrNull { it.name == n } } ?: u.equipamento,
+        incrementoTexto = m["incremento"] ?: u.incrementoTexto,
+        descricao = m["descricao"] ?: u.descricao,
+        medida = m["medida"]?.let { n -> TipoMedida.entries.firstOrNull { it.name == n } } ?: u.medida,
+        funcional = m["funcional"]?.toBooleanStrictOrNull() ?: u.funcional,
+    )
+}
+
+/**
+ * Ao abrir: aplica o rascunho de uma vez em que o app fechou com o formulario preenchido.
+ * Depois, guarda cada mudanca; ao sair do formulario, o rascunho e apagado.
+ */
+@Composable
+private fun RascunhoDoFormulario(chave: String, ui: NovoExercicioUi, aoMudar: ((NovoExercicioUi) -> NovoExercicioUi) -> Unit) {
+    val contexto = androidx.compose.ui.platform.LocalContext.current
+    val inicial = androidx.compose.runtime.remember(chave) { ui }
+    val rascunho = androidx.compose.runtime.remember(chave) {
+        Rascunhos.ler(contexto, chave)?.let(Rascunhos::lerMapa)?.takeIf { it != RascunhoExercicio.mapa(inicial) }
+    }
+    // Ate o rascunho recuperado ser aplicado, nao apaga o que estava guardado.
+    val pronto = androidx.compose.runtime.remember(chave) { androidx.compose.runtime.mutableStateOf(rascunho == null) }
+    androidx.compose.runtime.LaunchedEffect(chave) {
+        RascunhoExercicio.inicial = inicial
+        RascunhoExercicio.recuperado.value = null
+        if (rascunho != null) {
+            aoMudar { RascunhoExercicio.aplicar(it, rascunho) }
+            RascunhoExercicio.recuperado.value = chave
+        }
+        pronto.value = true
+    }
+    val atual = RascunhoExercicio.mapa(ui)
+    val valor = when {
+        !pronto.value -> rascunho?.let(Rascunhos::mapa)
+        atual != RascunhoExercicio.mapa(inicial) -> Rascunhos.mapa(atual)
+        else -> null
+    }
+    GuardarRascunho(chave, valor)
 }

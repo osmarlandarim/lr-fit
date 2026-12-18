@@ -55,6 +55,7 @@ import app.lrfit.android.ui.inicio.TelaVerTreino
 import app.lrfit.android.ui.perfil.AcoesPerfil
 import app.lrfit.android.ui.perfil.PerfilViewModel
 import app.lrfit.android.ui.perfil.RascunhoMedida
+import app.lrfit.android.ui.ficha.chaveRascunhoFicha
 import app.lrfit.android.ui.perfil.TelaEditarPerfil
 import app.lrfit.android.ui.perfil.TelaMedidas
 import app.lrfit.android.ui.perfil.PreferenciaMedidas
@@ -105,7 +106,9 @@ fun AppRaiz(
         // O link de nova senha cria uma sessao temporaria: mostra a troca de senha antes do app.
         ui.tela == TelaAuth.NOVA_SENHA && logado != null -> TelasAuth(ui, authViewModel.acoes())
         logado != null -> {
+            val contextoApp = LocalContext.current
             LaunchedEffect(logado.usuarioId) {
+                Rascunhos.trocarUsuario(contextoApp, logado.usuarioId)
                 treinoViewModel.usuarioLogado(logado.usuarioId)
                 perfilViewModel.usuarioLogado(logado.usuarioId)
             }
@@ -297,7 +300,10 @@ private fun Tela(rota: Rota, conta: EstadoSessao.Logado, vms: AppVms, escolhas: 
             acoes = AcoesInicio(
                 aoRecarregar = vms.treino::recarregar,
                 aoEditarFicha = {
-                    vms.editor.abrir(dados?.ficha)
+                    val rascunho = Rascunhos.ler(contexto, chaveRascunhoFicha(dados?.ficha?.id))?.let { texto ->
+                        runCatching { Rascunhos.json.decodeFromString(app.lrfit.shared.domain.Ficha.serializer(), texto) }.getOrNull()
+                    }
+                    vms.editor.abrir(dados?.ficha, rascunho)
                     irPara(Rota.EditarFicha)
                 },
                 aoIniciar = { treino ->
@@ -445,6 +451,7 @@ private fun Tela(rota: Rota, conta: EstadoSessao.Logado, vms: AppVms, escolhas: 
                     vms.sessao.encerrar()
                     vms.treino.irPara(Rota.Inicio)
                     RascunhoMedida.apagarTudo(contexto)
+                    Rascunhos.apagarTudo(contexto)
                     vms.auth.sair()
                 },
                 aoExportar = { vms.auth.exportarDados { json -> ExportarDados.compartilhar(contexto, json) } },

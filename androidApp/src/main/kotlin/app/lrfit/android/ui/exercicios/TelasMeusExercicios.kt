@@ -135,6 +135,7 @@ fun TelaEditarExercicio(
         textoSalvar = "Salvar",
         aoSalvar = aoSalvar,
         aoVoltar = aoVoltar,
+        chaveRascunho = "exercicio:" + exercicio.id,
         rodape = {
             Text(
                 "A mudança vale para a ficha e para todos os treinos já registrados com este exercício.",

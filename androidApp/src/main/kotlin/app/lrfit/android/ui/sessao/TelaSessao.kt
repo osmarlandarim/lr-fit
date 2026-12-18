@@ -121,6 +121,7 @@ fun TelaSessao(
             textoSalvar = if (ui.trocando != null) "Salvar e trocar" else "Salvar e incluir no treino",
             aoSalvar = { vm.salvarNovoExercicio(aoCriarExercicio, aoMudarFicha) },
             aoVoltar = vm::fecharNovoExercicio,
+            chaveRascunho = app.lrfit.android.ui.ficha.CHAVE_EXERCICIO_NOVO,
         )
         return
     }
