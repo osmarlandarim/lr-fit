@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Icone com tema do relogio: logo simplificado em uma cor. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:scaleX="2.6" android:scaleY="2.6" android:translateX="22.4" android:translateY="22.8">
+        <path android:fillColor="#FFFFFFFF" android:pathData="M1.5,5L4.6,5L4.6,15.6L8.4,15.6L8.4,18.5L1.5,18.5Z" />
+        <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M14.8,5L18.4,5C20.8,5 22.3,6.6 22.3,8.8C22.3,10.6 21.4,11.9 20,12.4L22.8,18.5L19.5,18.5L17.3,13.2L17.6,13.2L17.6,18.5L14.8,18.5ZM17.6,7.6L17.6,10.6L18.2,10.6C19,10.6 19.4,10.1 19.4,9.1C19.4,8.1 19,7.6 18.2,7.6Z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M12.9,2L9.3,12.2L11.6,12.2L9.8,22L14.4,10.4L12.1,10.4L14.1,2Z" />
+    </group>
+</vector>
