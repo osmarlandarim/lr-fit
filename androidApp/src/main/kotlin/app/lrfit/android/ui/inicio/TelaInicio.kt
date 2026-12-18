@@ -133,6 +133,9 @@ private fun Conteudo(dados: DadosTreino, pendentes: Long, lembrete: LembreteInic
         }
 
         if (lembrete != null && aberta == null) item { CartaoLembreteMedidas(lembrete) }
+        if (ficha != null && aberta == null) {
+            item { app.lrfit.android.ui.ciclo.CartaoCicloInicio(dados, acoes.aoEditarFicha, acoes.aoImportarPdf) }
+        }
 
         if (ficha == null) {
             if (aberta == null) item { CartaoTipoDoDia(acoes) }

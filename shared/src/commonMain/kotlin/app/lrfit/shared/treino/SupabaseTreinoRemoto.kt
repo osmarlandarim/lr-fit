@@ -6,6 +6,7 @@ import app.lrfit.shared.domain.Cardio
 import app.lrfit.shared.domain.Equipamento
 import app.lrfit.shared.domain.Exercicio
 import app.lrfit.shared.domain.Ficha
+import app.lrfit.shared.domain.FichaResumo
 import app.lrfit.shared.domain.ItemTreino
 import app.lrfit.shared.domain.TipoMedida
 import app.lrfit.shared.domain.Modalidade
@@ -113,13 +114,19 @@ class SupabaseTreinoRemoto(private val supabase: SupabaseClient) : TreinoRemoto 
 
     override suspend fun fichaAtiva(): Ficha? =
         supabase.from("ficha")
-            .select(Columns.raw("id,nome,treino(id,nome,tipo_dia_id,dias_semana,ordem,treino_exercicio(*))")) {
+            .select(Columns.raw("id,nome,criada_em,inicio,semanas,treino(id,nome,tipo_dia_id,dias_semana,ordem,treino_exercicio(*))")) {
                 filter { eq("ativa", true) }
                 limit(1)
             }
             .decodeList<FichaDto>()
             .firstOrNull()
             ?.dominio()
+
+    override suspend fun fichas(): List<FichaResumo> =
+        supabase.from("ficha")
+            .select(Columns.list("id", "nome", "criada_em", "inicio", "semanas", "ativa")) { order("criada_em", Order.ASCENDING) }
+            .decodeList<FichaResumoDto>()
+            .map { FichaResumo(it.id, it.nome, it.criadaEm, it.inicio, it.semanas, it.ativa) }
 
     override suspend fun salvarApelidos(apelidos: Map<String, String>) {
         if (apelidos.isEmpty()) return
@@ -135,10 +142,14 @@ class SupabaseTreinoRemoto(private val supabase: SupabaseClient) : TreinoRemoto 
                 filter { eq("ativa", true) }
             }
             supabase.from("ficha")
-                .insert(NovaFichaDto(usuarioId, ficha.nome.trim(), origem = ficha.origem, ativa = true)) { select(Columns.list("id")) }
+                .insert(NovaFichaDto(usuarioId, ficha.nome.trim(), origem = ficha.origem, ativa = true, inicio = ficha.inicio, semanas = ficha.semanas)) { select(Columns.list("id")) }
                 .decodeSingle<IdDto>().id
         } else {
-            supabase.from("ficha").update({ set("nome", ficha.nome.trim()) }) { filter { eq("id", ficha.id) } }
+            supabase.from("ficha").update({
+                set("nome", ficha.nome.trim())
+                set("inicio", ficha.inicio)
+                set("semanas", ficha.semanas)
+            }) { filter { eq("id", ficha.id) } }
             ficha.id
         }
 
@@ -362,9 +373,33 @@ internal data class NovoExercicioDto(
 )
 
 @Serializable
-internal data class FichaDto(val id: String, val nome: String, val treino: List<TreinoDto> = emptyList()) {
-    fun dominio() = Ficha(id = id, nome = nome, treinos = treino.sortedBy { it.ordem }.map { it.dominio() })
+internal data class FichaDto(
+    val id: String,
+    val nome: String,
+    val treino: List<TreinoDto> = emptyList(),
+    @SerialName("criada_em") val criadaEm: String? = null,
+    val inicio: String? = null,
+    val semanas: Int? = null,
+) {
+    fun dominio() = Ficha(
+        id = id,
+        nome = nome,
+        treinos = treino.sortedBy { it.ordem }.map { it.dominio() },
+        inicio = inicio,
+        semanas = semanas,
+        criadaEm = criadaEm,
+    )
 }
+
+@Serializable
+internal data class FichaResumoDto(
+    val id: String,
+    val nome: String,
+    @SerialName("criada_em") val criadaEm: String,
+    val inicio: String? = null,
+    val semanas: Int? = null,
+    val ativa: Boolean = false,
+)
 
 @Serializable
 internal data class TreinoDto(
@@ -410,6 +445,8 @@ internal data class NovaFichaDto(
     val nome: String,
     val origem: String,
     val ativa: Boolean,
+    val inicio: String? = null,
+    val semanas: Int? = null,
 )
 
 @Serializable

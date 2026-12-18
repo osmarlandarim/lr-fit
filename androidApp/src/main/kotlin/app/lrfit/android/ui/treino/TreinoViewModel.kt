@@ -26,6 +26,8 @@ data class DadosTreino(
     val catalogo: Catalogo,
     val ficha: Ficha?,
     val historico: List<Sessao>,
+    /** Ficha ativa e arquivadas, para os ciclos de treino. */
+    val fichas: List<app.lrfit.shared.domain.FichaResumo> = emptyList(),
     val sessaoAberta: Sessao?,
     val descansoPadraoS: Int,
     /** Sem internet: ficha e historico sao a copia salva no aparelho. */
@@ -148,6 +150,7 @@ class TreinoViewModel(private val repositorio: TreinoRepositorio) : ViewModel() 
                     catalogo = c.catalogo,
                     ficha = c.ficha,
                     historico = c.historico,
+                    fichas = c.fichas,
                     sessaoAberta = c.sessaoAberta,
                     descansoPadraoS = c.descansoPadraoS,
                     offline = c.offline,

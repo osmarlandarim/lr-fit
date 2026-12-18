@@ -55,9 +55,10 @@ class TreinoRepositorioOffline(
             coroutineScope {
                 val catalogo = async { remoto.catalogo() }
                 val ficha = async { remoto.fichaAtiva() }
+                val fichas = async { remoto.fichas() }
                 val historico = async { remoto.historico() }
                 val descanso = async { remoto.descansoPadraoS() }
-                CopiaRemota(catalogo.await(), ficha.await(), historico.await(), descanso.await())
+                CopiaRemota(catalogo.await(), ficha.await(), historico.await(), descanso.await(), fichas.await())
             }.also { salvarCopia(uid, it) }
         } catch (e: CancellationException) {
             throw e
@@ -72,6 +73,7 @@ class TreinoRepositorioOffline(
             Carregamento(
                 catalogo = copia.catalogo,
                 ficha = copia.ficha,
+                fichas = copia.fichas,
                 historico = juntarHistorico(
                     copia.historico.filter { it.id !in q.sessoesDescartadas(uid).executeAsList().toSet() },
                     sessoesFinalizadasLocais(uid),
@@ -300,6 +302,7 @@ internal data class CopiaRemota(
     val ficha: Ficha?,
     val historico: List<Sessao>,
     val descansoPadraoS: Int,
+    val fichas: List<app.lrfit.shared.domain.FichaResumo> = emptyList(),
 )
 
 internal fun Serie_local.dominio() = Serie(

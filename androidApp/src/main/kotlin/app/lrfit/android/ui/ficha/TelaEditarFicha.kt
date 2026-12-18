@@ -162,6 +162,30 @@ fun TelaEditarFicha(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    // Ciclo de treino: semana atual no Inicio e comparacao entre ciclos na Evolucao.
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        app.lrfit.android.ui.perfil.CampoData(
+                            "Início do ciclo",
+                            ui.ficha.inicioCiclo?.let(app.lrfit.android.ui.ciclo.CiclosApp::dataIso),
+                            vm::alterarInicioCiclo,
+                            Modifier.weight(1f),
+                            permitirVazio = true,
+                        )
+                        app.lrfit.android.ui.perfil.CampoDecimal(
+                            "Duração",
+                            ui.ficha.semanas?.toString().orEmpty(),
+                            vm::alterarSemanasCiclo,
+                            Modifier.weight(1f),
+                            sufixo = "semanas",
+                            decimal = false,
+                        )
+                    }
+                    Text(
+                        "O ciclo começa no dia da importação, se não escolher outro. Com a duração, o Início mostra a semana " +
+                            "do ciclo e avisa quando ele está acabando.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     OutlinedButton(onClick = aoImportarPdf, modifier = Modifier.fillMaxWidth()) {
                         Text(if (ui.ficha.id == null) "Importar do PDF" else "Importar nova ficha do PDF")
                     }

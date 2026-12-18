@@ -122,6 +122,12 @@ class EditorFichaViewModel(
 
     fun alterarNomeFicha(nome: String) = editarFicha { it.copy(nome = nome) }
 
+    /** Ciclo de treino: inicio ("2026-12-18"; nulo = dia em que a ficha foi criada). */
+    fun alterarInicioCiclo(inicio: String?) = editarFicha { it.copy(inicio = inicio) }
+
+    /** Ciclo de treino: duracao em semanas (vazio = sem duracao). */
+    fun alterarSemanasCiclo(texto: String) = editarFicha { it.copy(semanas = texto.toIntOrNull()?.coerceIn(1, 52)) }
+
     fun selecionarTreino(indice: Int) = _ui.update { it.copy(treinoAtual = indice) }
 
     fun adicionarTreino() {

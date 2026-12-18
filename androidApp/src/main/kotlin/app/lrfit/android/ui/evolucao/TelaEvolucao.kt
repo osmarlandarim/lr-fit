@@ -201,6 +201,7 @@ private fun VisaoGeral(dados: DadosTreino, medidas: List<Medida>, perfil: Perfil
         }
         item { PesoCorporal(medidas, aoAbrirMedidas) }
             item { MedidasCorporais(medidas, aoAbrirMedidas) }
+        item { app.lrfit.android.ui.ciclo.CartaoCiclosEvolucao(dados) }
 
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

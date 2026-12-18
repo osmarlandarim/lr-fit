@@ -15,7 +15,16 @@ data class Ficha(
     val treinos: List<Treino> = emptyList(),
     /** De onde veio a ficha nova: [ORIGEM_MANUAL] ou [ORIGEM_PDF] (so usado ao criar). */
     val origem: String = ORIGEM_MANUAL,
+    /** Ciclo de treino: inicio ("2026-12-18"); nulo = dia em que a ficha foi criada ([criadaEm]). */
+    val inicio: String? = null,
+    /** Duracao do ciclo em semanas; nulo = sem duracao definida. */
+    val semanas: Int? = null,
+    /** Dia em que a ficha foi criada ("2026-12-18"); nulo = ainda nao salva. */
+    val criadaEm: String? = null,
 ) {
+    /** Dia de inicio do ciclo: o escolhido ou o da criacao. */
+    val inicioCiclo: String? get() = inicio ?: criadaEm
+
     companion object {
         const val ORIGEM_MANUAL = "manual"
         const val ORIGEM_PDF = "pdf"

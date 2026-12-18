@@ -4,6 +4,7 @@ import app.lrfit.shared.domain.AmostraFc
 import app.lrfit.shared.domain.Batimentos
 import app.lrfit.shared.domain.Exercicio
 import app.lrfit.shared.domain.Ficha
+import app.lrfit.shared.domain.FichaResumo
 import app.lrfit.shared.domain.ItemTreino
 import app.lrfit.shared.domain.Musculo
 import app.lrfit.shared.domain.Serie
@@ -33,6 +34,8 @@ data class Catalogo(
 data class Carregamento(
     val catalogo: Catalogo,
     val ficha: Ficha?,
+    /** Ficha ativa e arquivadas, para os ciclos de treino. */
+    val fichas: List<FichaResumo> = emptyList(),
     /** Sessoes finalizadas (Supabase + as do aparelho ainda nao enviadas), da mais recente para a mais antiga. */
     val historico: List<Sessao>,
     val descansoPadraoS: Int,
@@ -133,6 +136,8 @@ interface TreinoRemoto {
     suspend fun arquivarExercicio(id: String)
     suspend fun apagarExercicio(id: String)
     suspend fun fichaAtiva(): Ficha?
+    /** Todas as fichas (ativa e arquivadas), para os ciclos de treino. */
+    suspend fun fichas(): List<FichaResumo> = emptyList()
     suspend fun salvarFicha(ficha: Ficha): Ficha
     suspend fun salvarApelidos(apelidos: Map<String, String>)
     suspend fun historico(): List<Sessao>
