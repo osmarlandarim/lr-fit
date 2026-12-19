@@ -13,6 +13,9 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <!-- Atualizacao dos testadores fora da loja: o app baixa o APK novo e chama o instalador. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Android 14+: sem esta permissao o sistema sempre pede confirmacao ao atualizar,
+         mesmo quando o proprio LR-FIT instalou a versao atual. -->
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
     <application
         android:name=".LrFitApp"
