@@ -48,7 +48,10 @@ if (-not (Test-Path (Join-Path $raiz 'keystore.properties'))) {
   throw "Falta keystore.properties na raiz do projeto (veja o LEIA-ME). Sem ela o APK nao sai assinado e nao atualiza."
 }
 
-$cab = @{ apikey = $segredo; Authorization = "Bearer $segredo" }
+# As chaves novas (sb_secret_...) nao sao JWT: vao so no apikey, e o Supabase monta o Authorization.
+$cab = @{ apikey = $segredo }
+# O PowerShell se identifica como "Mozilla/5.0", e o Supabase recusa a chave secreta vinda de navegador.
+$PSDefaultParameterValues['Invoke-RestMethod:UserAgent'] = 'lrfit-publicar-apk'
 
 # Nao publica duas vezes o mesmo versionCode (o Android so instala por cima se o codigo subir).
 $existe = Invoke-RestMethod -Method Get -Headers $cab `
