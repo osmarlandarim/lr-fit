@@ -2,6 +2,8 @@ package app.lrfit.android
 
 import android.app.Application
 import app.cash.sqldelight.driver.android.AndroidSqliteDriver
+import app.lrfit.android.atualizacao.Atualizador
+import app.lrfit.shared.atualizacao.VersaoAppRepositorio
 import app.lrfit.android.descanso.CronometroTreino
 import app.lrfit.android.fotos.FotosAparelho
 import app.lrfit.android.lembrete.LembreteMedidasAparelho
@@ -74,6 +76,9 @@ class LrFitApp : Application() {
             SincronizacaoWorker.agendar(this)
         }
     }
+
+    /** Versoes novas para os testadores (APK fora da loja). */
+    val atualizador: Atualizador by lazy { Atualizador(this, VersaoAppRepositorio(supabase)) }
 
     /** Painel do administrador: versao/ultimo acesso e numeros de uso do app. */
     val painelAdmin: PainelAdminRepositorio by lazy { PainelAdminRepositorio(supabase) }

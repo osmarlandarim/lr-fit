@@ -1,6 +1,17 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+}
+
+/**
+ * Chave de assinatura do release (APK dos testadores), lida de keystore.properties na raiz
+ * (fora do git). TODAS as versoes precisam sair assinadas com a MESMA chave, senao o Android
+ * recusa a atualizacao. Guarde o .jks e as senhas em lugar seguro, com copia.
+ */
+val chaveRelease = rootProject.file("keystore.properties").takeIf { it.exists() }?.let { arquivo ->
+    Properties().apply { arquivo.inputStream().use { load(it) } }
 }
 
 /** Versao de gradle.properties (lrfit.versao) e o versionCode calculado dela. */
@@ -37,11 +48,23 @@ android {
         buildConfigField("String", "SUPABASE_KEY", "\"${providers.gradleProperty("lrfit.supabaseKey").get()}\"")
     }
 
+    signingConfigs {
+        if (chaveRelease != null) {
+            create("release") {
+                storeFile = rootProject.file(chaveRelease.getProperty("storeFile"))
+                storePassword = chaveRelease.getProperty("storePassword")
+                keyAlias = chaveRelease.getProperty("keyAlias")
+                keyPassword = chaveRelease.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
         }
         release {
+            if (chaveRelease != null) signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }

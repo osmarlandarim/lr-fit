@@ -11,6 +11,8 @@
     <!-- RF11/RF12: perguntar se encerra o treino ao sair da academia (so com o app aberto). -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- Atualizacao dos testadores fora da loja: o app baixa o APK novo e chama o instalador. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:name=".LrFitApp"
@@ -85,6 +87,10 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+        <!-- Resposta do instalador do Android (atualizacao dos testadores). -->
+        <receiver
+            android:name=".atualizacao.ResultadoInstalacao"
+            android:exported="false" />
         <!-- Botao "Tomei" da notificacao de suplemento. -->
         <receiver
             android:name=".lembrete.LembreteSuplementos$ReceptorTomei"

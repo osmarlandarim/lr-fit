@@ -62,6 +62,7 @@ import app.lrfit.android.ui.ficha.chaveRascunhoFicha
 import app.lrfit.android.ui.perfil.TelaEditarPerfil
 import app.lrfit.android.ui.perfil.TelaMedidas
 import app.lrfit.android.ui.perfil.versaoCurta
+import app.lrfit.android.ui.atualizacao.DialogoAtualizacao
 import app.lrfit.android.ui.admin.TelaPainelAdmin
 import app.lrfit.android.ui.perfil.PreferenciaMedidas
 import app.lrfit.android.ui.perfil.TelaCompararDatas
@@ -106,6 +107,9 @@ fun AppRaiz(
     val sessao by authViewModel.sessao.collectAsStateWithLifecycle()
     val ui by authViewModel.ui.collectAsStateWithLifecycle()
     val logado = sessao as? EstadoSessao.Logado
+
+    // Testadores: aviso de versao nova (a busca roda em MainActivity.onStart, inclusive antes do login).
+    DialogoAtualizacao((LocalContext.current.applicationContext as LrFitApp).atualizador)
 
     when {
         sessao is EstadoSessao.Carregando -> Carregando()

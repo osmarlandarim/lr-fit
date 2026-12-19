@@ -9,6 +9,8 @@ captures/
 *.aab
 *.jks
 *.keystore
+# Senhas da chave de assinatura do release (scripts/publicar-apk.ps1)
+keystore.properties
 
 # Kotlin
 .kotlin/

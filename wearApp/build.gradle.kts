@@ -1,6 +1,13 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+}
+
+/** Mesma chave do release do celular (keystore.properties na raiz, fora do git). */
+val chaveRelease = rootProject.file("keystore.properties").takeIf { it.exists() }?.let { arquivo ->
+    Properties().apply { arquivo.inputStream().use { load(it) } }
 }
 
 /**
@@ -27,11 +34,23 @@ android {
         versionName = versaoApp
     }
 
+    signingConfigs {
+        if (chaveRelease != null) {
+            create("release") {
+                storeFile = rootProject.file(chaveRelease.getProperty("storeFile"))
+                storePassword = chaveRelease.getProperty("storePassword")
+                keyAlias = chaveRelease.getProperty("keyAlias")
+                keyPassword = chaveRelease.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
         }
         release {
+            if (chaveRelease != null) signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
         }

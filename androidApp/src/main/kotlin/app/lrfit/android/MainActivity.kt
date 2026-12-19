@@ -56,6 +56,8 @@ class MainActivity : FragmentActivity() {
     override fun onStart() {
         super.onStart()
         app.travaFotos.appVoltou()
+        // Testadores: procura versao nova ao abrir ou voltar ao app (no maximo uma vez por hora).
+        lifecycleScope.launch { app.atualizador.verificar() }
     }
 
     override fun onStop() {
