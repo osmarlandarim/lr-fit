@@ -91,6 +91,7 @@ class LrFitApp : Application() {
 
     /** Preferencia de manter a tela ligada (durante o treino, sempre ou nao). */
     val telaLigada by lazy { app.lrfit.android.ui.perfil.TelaLigada(this) }
+    val travaFotos by lazy { app.lrfit.android.ui.perfil.TravaFotos(this) }
 
     /** Cronometro do treino e do descanso, compartilhado entre a tela e a notificacao. */
     val cronometro = CronometroTreino()
@@ -114,6 +115,7 @@ class LrFitApp : Application() {
         deleteSharedPreferences("lembrete_medidas")
         deleteSharedPreferences(app.lrfit.android.descanso.Avisos.ARQUIVO)
         deleteSharedPreferences(app.lrfit.android.ui.perfil.TelaLigada.ARQUIVO)
+        deleteSharedPreferences(app.lrfit.android.ui.perfil.TravaFotos.ARQUIVO)
         app.lrfit.android.lembrete.LembreteSuplementos.cancelarTodos(this@LrFitApp)
     }
 

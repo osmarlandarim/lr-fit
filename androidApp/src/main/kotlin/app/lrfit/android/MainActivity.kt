@@ -5,10 +5,10 @@ import android.os.Bundle
 import android.view.MotionEvent
 import android.widget.Toast
 import app.lrfit.android.ui.ficha.PdfRecebido
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -27,7 +27,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
-class MainActivity : ComponentActivity() {
+// FragmentActivity: a confirmacao por digital (BiometricPrompt) precisa dela.
+class MainActivity : FragmentActivity() {
 
     private val app get() = application as LrFitApp
 
@@ -50,6 +51,16 @@ class MainActivity : ComponentActivity() {
                 AppRaiz(authViewModel, treinoViewModel, editorViewModel, sessaoViewModel, perfilViewModel, meusExerciciosViewModel)
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        app.travaFotos.appVoltou()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        app.travaFotos.appSaiu()
     }
 
     /** Toque em qualquer lugar do app: reinicia a contagem do limite da tela ligada. */

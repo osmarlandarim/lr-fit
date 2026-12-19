@@ -179,7 +179,24 @@ fun DialogoRelatorio(
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = comFotos && datasFotos.isNotEmpty(), onCheckedChange = { comFotos = it }, enabled = datasFotos.isNotEmpty())
+                    Checkbox(
+                        checked = comFotos && datasFotos.isNotEmpty(),
+                        onCheckedChange = { marcar ->
+                            // Com a trava das fotos ligada, incluir fotos no relatorio tambem pede confirmacao.
+                            val trava = (contexto.applicationContext as app.lrfit.android.LrFitApp).travaFotos
+                            if (marcar && trava.ativa.value && !trava.liberada.value && app.lrfit.android.ui.perfil.podeAutenticar(contexto)) {
+                                app.lrfit.android.ui.perfil.pedirConfirmacao(
+                                    contexto,
+                                    "Incluir fotos no relatório",
+                                    aoOk = { trava.liberar(); comFotos = true },
+                                    aoFalhar = { msg -> if (msg != null) erro = msg },
+                                )
+                            } else {
+                                comFotos = marcar
+                            }
+                        },
+                        enabled = datasFotos.isNotEmpty(),
+                    )
                     Column {
                         Text("Incluir fotos de progresso")
                         Text(

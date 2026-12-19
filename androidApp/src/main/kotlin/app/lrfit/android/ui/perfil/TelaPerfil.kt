@@ -234,6 +234,7 @@ private fun Conteudo(
         item { Linha("Descanso padrão", Formatos.cronometro(p.descansoPadraoS.toLong()), acoes.aoEditar) }
         item { OpcaoAvisos() }
         item { OpcaoTelaLigada() }
+        item { OpcaoTravaFotos() }
         item {
             Linha(
                 "Meta de treinos por semana",
