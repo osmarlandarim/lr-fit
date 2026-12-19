@@ -120,7 +120,7 @@ private fun dentro(ponto: Offset, poligono: List<Offset>): Boolean {
     return dentro
 }
 
-/** Cores do mapa: neutro + 4 niveis de uma rampa azul (sequencial, do claro ao escuro no tema claro). */
+/** Cores do mapa: neutro + 4 niveis de uma rampa azul, do claro (menos series) ao escuro (mais), nos dois temas. */
 class CoresMapa(val silhueta: Color, val neutro: Color, val niveis: List<Color>, val separador: Color, val destaque: Color) {
     fun de(nivel: Int): Color = if (nivel <= 0) neutro else niveis[(nivel - 1).coerceIn(0, niveis.lastIndex)]
 }
@@ -131,10 +131,11 @@ fun coresMapa(): CoresMapa {
     val escuro = esquema.surface.luminance() < 0.5f
     return if (escuro) {
         CoresMapa(
-            silhueta = Color(0xFF303030),
-            neutro = Color(0xFF4A4A4A),
-            // No escuro, mais trabalhado = mais claro (mais contraste com o fundo).
-            niveis = listOf(Color(0xFF1757AC), Color(0xFF257DE0), Color(0xFF519CED), Color(0xFF9DC8F7)),
+            silhueta = Color(0xFF2C2C2C),
+            // Cinza bem escuro: o azul mais forte (mais series) nao se confunde com "sem series".
+            neutro = Color(0xFF3A3A3A),
+            // Mesma leitura do tema claro: mais trabalhado = azul mais escuro e mais saturado.
+            niveis = listOf(Color(0xFFA9D0F8), Color(0xFF5FA6F0), Color(0xFF2B7FE0), Color(0xFF1453B0)),
             separador = esquema.surface,
             destaque = esquema.onSurface,
         )

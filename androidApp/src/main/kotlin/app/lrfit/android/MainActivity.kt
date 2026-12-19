@@ -2,6 +2,7 @@ package app.lrfit.android
 
 import android.content.Intent
 import android.os.Bundle
+import android.view.MotionEvent
 import android.widget.Toast
 import app.lrfit.android.ui.ficha.PdfRecebido
 import androidx.activity.ComponentActivity
@@ -49,6 +50,12 @@ class MainActivity : ComponentActivity() {
                 AppRaiz(authViewModel, treinoViewModel, editorViewModel, sessaoViewModel, perfilViewModel, meusExerciciosViewModel)
             }
         }
+    }
+
+    /** Toque em qualquer lugar do app: reinicia a contagem do limite da tela ligada. */
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) app.telaLigada.tocou()
+        return super.dispatchTouchEvent(ev)
     }
 
     override fun onNewIntent(intent: Intent) {

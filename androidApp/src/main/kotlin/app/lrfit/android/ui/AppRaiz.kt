@@ -250,6 +250,9 @@ private fun Tela(rota: Rota, conta: EstadoSessao.Logado, vms: AppVms, escolhas: 
     val irPara: (Rota) -> Unit = vms.treino::irPara
     val irParaInicio = { irPara(Rota.Inicio) }
 
+    // RF06 — Tela ligada conforme a preferencia (padrao: enquanto houver treino em andamento).
+    app.lrfit.android.ui.perfil.ManterTelaLigada(treinoEmAndamento = sessaoUi.sessaoId != null || dados?.sessaoAberta != null)
+
     // Lembretes dos suplementos: reagenda quando a lista ou as marcacoes de hoje mudam.
     app.lrfit.android.ui.suplementos.ManterLembretesSuplementos()
 

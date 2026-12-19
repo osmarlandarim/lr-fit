@@ -202,12 +202,6 @@ fun TelaSessao(
     val treinoAtivo by vm.treinoAtivo.collectAsStateWithLifecycle()
     val localizacao = pedirPermissoesDoTreino()
 
-    // RF06: tela ligada durante o treino.
-    val view = LocalView.current
-    DisposableEffect(Unit) {
-        view.keepScreenOn = true
-        onDispose { view.keepScreenOn = false }
-    }
 
     // Funcional, etapa 2 — circuito em tela cheia.
     ui.circuito?.let { c ->
@@ -239,6 +233,37 @@ fun TelaSessao(
     var confirmarDescarte by rememberSaveable { mutableStateOf(false) }
     // Serie cronometrada: indice do exercicio escolhendo o tempo.
     var cronometrando by rememberSaveable { mutableStateOf<Int?>(null) }
+    // Exercicio a remover do treino de hoje (pede confirmacao).
+    var removendo by remember { mutableStateOf<String?>(null) }
+    removendo?.let { chave ->
+        val i = ui.exercicios.indexOfFirst { it.chave == chave }
+        val ex = ui.exercicios.getOrNull(i)
+        if (ex == null) {
+            removendo = null
+        } else {
+            val feitas = ex.series.count { it.feita }
+            AlertDialog(
+                onDismissRequest = { removendo = null },
+                title = { Text("Remover ${ex.nome(dados.catalogo)}?") },
+                text = {
+                    Text(
+                        "Sai só do treino de hoje; a ficha não muda." + when (feitas) {
+                            0 -> ""
+                            1 -> " A série já feita será apagada."
+                            else -> " As $feitas séries já feitas serão apagadas."
+                        },
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        vm.removerExercicio(i)
+                        removendo = null
+                    }) { Text("Remover", color = MaterialTheme.colorScheme.error) }
+                },
+                dismissButton = { TextButton(onClick = { removendo = null }) { Text("Voltar") } },
+            )
+        }
+    }
     val avisos = (LocalContext.current.applicationContext as app.lrfit.android.LrFitApp).avisos
     cronometrando?.let { i ->
         val ex = ui.exercicios.getOrNull(i)
@@ -404,6 +429,7 @@ fun TelaSessao(
                     aoAdicionarSerie = { vm.adicionarSerie(i) },
                     aoRemoverSerie = { vm.removerUltimaSerie(i) },
                     aoCronometrar = if (ex.cardio || ui.serieCronometrada != null) null else ({ cronometrando = i }),
+                    aoRemover = if (ui.circuito != null) null else ({ removendo = ex.chave }),
                 )
             }
             item {
@@ -494,6 +520,8 @@ private fun CartaoExercicio(
     aoAdicionarSerie: () -> Unit,
     aoRemoverSerie: () -> Unit,
     aoCronometrar: (() -> Unit)? = null,
+    /** Tirar o exercicio do treino de hoje (nulo durante o circuito). */
+    aoRemover: (() -> Unit)? = null,
 ) {
     Card(
         modifier.fillMaxWidth(),
@@ -533,6 +561,15 @@ private fun CartaoExercicio(
                     TextButton(onClick = aoTrocar) {
                         Icon(painterResource(R.drawable.ic_trocar), contentDescription = null, modifier = Modifier.size(18.dp))
                         Text(" Trocar")
+                    }
+                }
+                if (aoRemover != null) {
+                    IconButton(onClick = aoRemover) {
+                        Icon(
+                            painterResource(R.drawable.ic_remover),
+                            contentDescription = "Remover do treino de hoje",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
                 if (arrastar != null) {

@@ -89,6 +89,9 @@ class LrFitApp : Application() {
     /** Bipes e vibracao do descanso, da serie cronometrada e do circuito (escolha no Perfil). */
     val avisos by lazy { app.lrfit.android.descanso.Avisos(this) }
 
+    /** Preferencia de manter a tela ligada (durante o treino, sempre ou nao). */
+    val telaLigada by lazy { app.lrfit.android.ui.perfil.TelaLigada(this) }
+
     /** Cronometro do treino e do descanso, compartilhado entre a tela e a notificacao. */
     val cronometro = CronometroTreino()
 
@@ -110,6 +113,7 @@ class LrFitApp : Application() {
         deleteSharedPreferences(app.lrfit.android.ui.sessao.EstadoSaida.ARQUIVO)
         deleteSharedPreferences("lembrete_medidas")
         deleteSharedPreferences(app.lrfit.android.descanso.Avisos.ARQUIVO)
+        deleteSharedPreferences(app.lrfit.android.ui.perfil.TelaLigada.ARQUIVO)
         app.lrfit.android.lembrete.LembreteSuplementos.cancelarTodos(this@LrFitApp)
     }
 

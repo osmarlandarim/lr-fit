@@ -662,6 +662,37 @@ class SessaoViewModel(
         }
     }
 
+    /**
+     * Tira o exercicio do treino de hoje (a ficha nao muda). As series ja feitas dele sao
+     * apagadas; a que ainda estiver sendo gravada e apagada quando a gravacao terminar.
+     */
+    fun removerExercicio(ex: Int) {
+        val s = _ui.value
+        val e = s.exercicios.getOrNull(ex) ?: return
+        if (s.circuito != null) return
+        if (s.serieCronometrada?.ex == ex) cancelarSerieCronometrada()
+        fun novo(i: Int) = if (i > ex) i - 1 else i
+        _ui.update {
+            it.copy(
+                exercicios = it.exercicios.filterIndexed { i, _ -> i != ex },
+                trocando = it.trocando?.takeIf { t -> t != ex }?.let(::novo),
+                serieCronometrada = it.serieCronometrada?.let { sc -> sc.copy(ex = novo(sc.ex)) },
+                erro = null,
+            )
+        }
+        val ids = e.series.filter { it.feita }.mapNotNull { it.id }
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            try {
+                ids.forEach { repositorio.apagarSerie(it) }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (erro: Exception) {
+                _ui.update { it.copy(erro = mensagemErro(erro)) }
+            }
+        }
+    }
+
     // --- Serie cronometrada --------------------------------------------------------------
 
     /**
