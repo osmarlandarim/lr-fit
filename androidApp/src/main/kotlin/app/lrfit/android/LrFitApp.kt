@@ -96,6 +96,7 @@ class LrFitApp : Application() {
 
     /** Preferencia de manter a tela ligada (durante o treino, sempre ou nao). */
     val telaLigada by lazy { app.lrfit.android.ui.perfil.TelaLigada(this) }
+    val preferenciasTreino by lazy { app.lrfit.android.ui.perfil.PreferenciasTreino(this) }
     val travaFotos by lazy { app.lrfit.android.ui.perfil.TravaFotos(this) }
 
     /** Cronometro do treino e do descanso, compartilhado entre a tela e a notificacao. */

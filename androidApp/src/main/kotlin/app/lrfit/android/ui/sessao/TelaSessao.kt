@@ -300,8 +300,56 @@ fun TelaSessao(
         )
     }
     arraste.chaves = ui.exercicios.map { it.chave }.toSet()
-    var info by rememberSaveable { mutableStateOf<String?>(null) }
+
+    val prefsTreino = (androidx.compose.ui.platform.LocalContext.current.applicationContext as app.lrfit.android.LrFitApp).preferenciasTreino
+    val rolagemInteligente by prefsTreino.rolagemInteligente.collectAsStateWithLifecycle()
+    val recordeAoVivo by prefsTreino.recordeAoVivo.collectAsStateWithLifecycle()
     val opcoesDeBase = androidx.compose.runtime.remember(ui.sessaoId) { vm.opcoesDeBase() }
+    // Itens da lista antes do primeiro exercicio (mesmas condicoes da LazyColumn abaixo).
+    val inicioExercicios = listOf(
+        ui.erro != null,
+        true,
+        ui.avisoFicha != null,
+        opcoesDeBase.isNotEmpty() && ui.exercicios.any { e -> e.series.any { !it.feita } },
+        ui.exercicios.size > 1,
+    ).count { it }
+
+    // Rolagem inteligente: terminou as series de um exercicio -> rola ate o proximo com series a fazer.
+    val completos = ui.exercicios.filter { ex -> ex.series.isNotEmpty() && ex.series.all { it.feita } }.map { it.chave }.toSet()
+    var completosAntes by androidx.compose.runtime.remember(ui.sessaoId) { mutableStateOf(completos) }
+    LaunchedEffect(completos) {
+        val acabou = completos - completosAntes
+        completosAntes = completos
+        if (!rolagemInteligente || acabou.isEmpty() || arraste.chave != null || ui.circuito != null) return@LaunchedEffect
+        val exercicios = ui.exercicios
+        val i = exercicios.indexOfFirst { it.chave in acabou }.takeIf { it >= 0 } ?: return@LaunchedEffect
+        val proximo = ((i + 1 until exercicios.size) + (0 until i)).firstOrNull { j -> exercicios[j].series.any { !it.feita } }
+            ?: return@LaunchedEffect
+        delay(350) // deixa ver a serie marcada antes de rolar
+        lista.animateScrollToItem(inicioExercicios + proximo)
+    }
+
+    // Recorde pessoal ao vivo: so recordes marcados agora (nao os que ja estavam ao retomar o treino).
+    val recordes = ui.exercicios.flatMap { ex -> ex.series.filter { it.recorde }.map { "${ex.chave}#${it.numero}" } }.toSet()
+    var recordesAntes by androidx.compose.runtime.remember(ui.sessaoId) { mutableStateOf(recordes) }
+    var celebrando by androidx.compose.runtime.remember { mutableStateOf<Celebracao?>(null) }
+    LaunchedEffect(recordes) {
+        val novos = recordes - recordesAntes
+        recordesAntes = recordes
+        if (!recordeAoVivo || novos.isEmpty()) return@LaunchedEffect
+        val recente = System.currentTimeMillis() - JANELA_RECORDE_MS
+        ui.exercicios.forEach { ex ->
+            ex.series.firstOrNull { "${ex.chave}#${it.numero}" in novos && (it.feitaEmMillis ?: 0L) >= recente }?.let { s ->
+                celebrando = Celebracao(
+                    id = "${ex.chave}#${s.numero}",
+                    exercicio = ex.nome(dados.catalogo),
+                    marca = "${s.pesoTexto.trim()} kg × ${s.repsTexto.trim()}",
+                )
+            }
+        }
+    }
+    celebrando?.let { c -> CelebracaoRecorde(c) { if (celebrando?.id == c.id) celebrando = null } }
+    var info by rememberSaveable { mutableStateOf<String?>(null) }
     BackHandler { aoSair() }
 
     var agora by androidx.compose.runtime.remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -987,3 +1035,6 @@ private fun OpcaoNaFicha(titulo: String, descricao: String, marcado: Boolean, at
         }
     }
 }
+
+/** Recorde marcado ha mais tempo que isso nao comemora (ex.: series que voltam ao retomar o treino). */
+private const val JANELA_RECORDE_MS = 15_000L

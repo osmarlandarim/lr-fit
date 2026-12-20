@@ -47,6 +47,12 @@ class TreinoRepositorioOffline(
 
     private fun uid(): String = usuarioId() ?: error("Sem usuário logado")
 
+    /**
+     * Treinos excluidos nesta execucao do app. O Supabase pode devolver o treino num carregamento
+     * que comecou antes de a exclusao chegar la, quando o aparelho ja apagou a marca local.
+     */
+    private val excluidas = mutableSetOf<String>()
+
     override suspend fun carregar(): Carregamento {
         val uid = uid()
         var offline = false
@@ -75,7 +81,7 @@ class TreinoRepositorioOffline(
                 ficha = copia.ficha,
                 fichas = copia.fichas,
                 historico = juntarHistorico(
-                    copia.historico.filter { it.id !in q.sessoesDescartadas(uid).executeAsList().toSet() },
+                    copia.historico.filter { it.id !in q.sessoesDescartadas(uid).executeAsList().toSet() && it.id !in excluidas },
                     sessoesFinalizadasLocais(uid),
                 ),
                 descansoPadraoS = copia.descansoPadraoS,
@@ -237,6 +243,7 @@ class TreinoRepositorioOffline(
     }
 
     override suspend fun excluirSessao(sessaoId: String) {
+        excluidas += sessaoId
         val noAparelho = local {
             q.sessaoPorId(sessaoId).executeAsOneOrNull() ?: return@local false
             q.descartarSessao(sessaoId)
