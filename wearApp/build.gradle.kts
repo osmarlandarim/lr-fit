@@ -66,6 +66,8 @@ dependencies {
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
+    // Sobe o fragment 1.1.0 que vem com o Wear OS (o lint do release exige 1.3.0+ para pedir permissoes).
+    implementation(libs.androidx.fragment)
     implementation(libs.play.services.wearable)
     // RF13 — Frequencia cardiaca (Health Services) e treino no mostrador (Ongoing Activity).
     implementation(libs.health.services.client)
