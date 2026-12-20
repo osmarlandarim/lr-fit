@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -22,6 +24,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -56,12 +62,36 @@ fun TelaDetalheSessao(
     aoVoltar: () -> Unit,
     /** Calorias do treino (pelos batimentos ou estimadas). */
     calorias: CaloriasTreino,
+    /** Comeca agora um treino igual a este; nulo quando ja ha um treino em andamento. */
+    aoRepetir: (() -> Unit)? = null,
+    /** O treino novo esta sendo criado. */
+    iniciando: Boolean = false,
+    /** Erro ao comecar o treino novo. */
+    erroRepetir: String? = null,
 ) {
     BackHandler(onBack = aoVoltar)
     val resumo = Execucao.resumo(sessao.series, sessao.inicioMillis, sessao.fimOuUltimaSerie(), dados.catalogo.exercicios)
     val kcal = calorias.kcal
     // Exercicios na ordem em que foram feitos
     val porExercicio = sessao.series.sortedBy { it.feitaEmMillis }.groupBy { it.exercicioId }
+    var confirmarRepetir by rememberSaveable { mutableStateOf(false) }
+    if (confirmarRepetir && aoRepetir != null) {
+        val n = porExercicio.size
+        AlertDialog(
+            onDismissRequest = { confirmarRepetir = false },
+            title = { Text("Fazer este treino de novo?") },
+            text = {
+                Text(
+                    "Começa agora um treino com ${if (n == 1) "o mesmo exercício" else "os mesmos $n exercícios"}, " +
+                        "na mesma ordem e com o mesmo número de séries. As cargas vêm da última vez que você fez cada um.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { confirmarRepetir = false; aoRepetir() }) { Text("Começar") }
+            },
+            dismissButton = { TextButton(onClick = { confirmarRepetir = false }) { Text("Cancelar") } },
+        )
+    }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -99,6 +129,28 @@ fun TelaDetalheSessao(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            if (porExercicio.isNotEmpty()) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Button(
+                            onClick = { confirmarRepetir = true },
+                            enabled = aoRepetir != null && !iniciando,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(painterResource(R.drawable.ic_tocar), contentDescription = null, modifier = Modifier.size(18.dp))
+                            Text(if (iniciando) "Começando…" else "Fazer este treino de novo", Modifier.padding(start = 8.dp))
+                        }
+                        if (aoRepetir == null) {
+                            Text(
+                                "Termine o treino em andamento para começar outro.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        erroRepetir?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+                    }
+                }
+            }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Numero("Duração", Formatos.duracao(resumo.duracaoMillis), Modifier.weight(1f))

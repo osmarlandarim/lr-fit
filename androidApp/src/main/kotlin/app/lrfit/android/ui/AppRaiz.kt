@@ -438,6 +438,11 @@ private fun Tela(rota: Rota, conta: EstadoSessao.Logado, vms: AppVms, escolhas: 
                     aoCorrigirSeries = { vms.treino.abrirCorrecaoSeries(sessao.id, rota) },
                     aoExcluir = { vms.treino.pedirExclusaoSessao(sessao.id, sessao.series.size, rota.voltar) },
                     aoVoltar = { irPara(rota.voltar) },
+                    aoRepetir = if (dados.sessaoAberta != null || sessaoUi.sessaoId != null) null else {
+                        { vms.sessao.repetir(sessao, dados) { irPara(Rota.Sessao) } }
+                    },
+                    iniciando = sessaoUi.iniciando,
+                    erroRepetir = sessaoUi.erro.takeIf { sessaoUi.sessaoId == null },
                 )
             }
         }

@@ -30,6 +30,7 @@ import app.lrfit.android.fotos.FotosAparelho
 import app.lrfit.android.ui.ficha.NovoExercicioUi
 import app.lrfit.android.ui.ficha.criarExercicioProprio
 import app.lrfit.shared.treino.Catalogo
+import app.lrfit.shared.domain.RepetirTreino
 import app.lrfit.shared.domain.Serie
 import app.lrfit.shared.domain.Sessao
 import app.lrfit.shared.domain.Sugestao
@@ -302,6 +303,18 @@ class SessaoViewModel(
     fun iniciarSugestao(nome: String, tipoDiaId: String?, itens: List<ItemTreino>, dados: DadosTreino, aoIniciar: () -> Unit) =
         comecar(nome, null, tipoDiaId, itens, dados, aoIniciar)
 
+    /**
+     * Fazer de novo um treino do historico: os mesmos exercicios, na ordem em que foram feitos e com o
+     * mesmo numero de series. Continua ligado ao treino da ficha, se ele ainda existe; o plano fica
+     * guardado na sessao para retomar igual, mesmo diferente da ficha.
+     */
+    fun repetir(sessao: Sessao, dados: DadosTreino, aoIniciar: () -> Unit) {
+        val treino = dados.ficha?.treinos?.firstOrNull { it.id == sessao.treinoId }
+        val itens = RepetirTreino.itens(sessao, treino?.itens ?: sessao.plano.orEmpty())
+        if (itens.isEmpty()) return
+        comecar(dados.nomeSessao(sessao), treino?.id, sessao.tipoDia, itens, dados, aoIniciar, plano = itens)
+    }
+
     private fun comecar(
         nome: String,
         treinoId: String?,
@@ -309,12 +322,14 @@ class SessaoViewModel(
         itens: List<ItemTreino>,
         dados: DadosTreino,
         aoIniciar: () -> Unit,
+        /** Plano guardado na sessao; o treino da ficha nao precisa, a nao ser que mude a lista. */
+        plano: List<ItemTreino>? = itens.takeIf { treinoId == null },
     ) {
         this.dados = dados
         _ui.value = SessaoUi(iniciando = true, treinoNome = nome)
         viewModelScope.launch {
             try {
-                val sessao = repositorio.iniciarSessao(treinoId, agora(), tipoDiaId, itens.takeIf { treinoId == null })
+                val sessao = repositorio.iniciarSessao(treinoId, agora(), tipoDiaId, plano)
                 _ui.value = SessaoUi(
                     sessaoId = sessao.id,
                     treinoNome = nome,
@@ -336,7 +351,8 @@ class SessaoViewModel(
     fun retomar(aberta: Sessao, dados: DadosTreino) {
         this.dados = dados
         val treino = dados.ficha?.treinos?.firstOrNull { it.id == aberta.treinoId }
-        val planejados = treino?.itens ?: aberta.plano.orEmpty()
+        // Plano guardado vem primeiro: um treino refeito do historico pode ser diferente da ficha.
+        val planejados = aberta.plano ?: treino?.itens.orEmpty()
         // Exercicios incluidos durante o treino (fora da ficha ou do plano) tambem voltam.
         val incluidos = aberta.series.map { it.exercicioPrevistoId ?: it.exercicioId }.distinct()
             .filter { id -> planejados.none { it.exercicioId == id } }
