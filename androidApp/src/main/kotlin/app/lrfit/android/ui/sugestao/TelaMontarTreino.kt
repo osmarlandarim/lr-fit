@@ -13,7 +13,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -46,6 +48,7 @@ import app.lrfit.android.ui.treino.TelaEscolherExercicio
 import app.lrfit.shared.domain.Equipamento
 import app.lrfit.shared.domain.Exercicio
 import app.lrfit.shared.domain.Sugestao
+import app.lrfit.shared.domain.TipoDia
 import app.lrfit.shared.domain.UltimaCarga
 
 /** RF02 — Treino por tipo de dia: escolhe o tipo, ajusta a lista sugerida e inicia. */
@@ -59,6 +62,10 @@ fun TelaMontarTreino(
     erro: String?,
     aoIniciar: () -> Unit,
     aoVoltar: () -> Unit,
+    /** Salva os musculos escolhidos como tipo de dia; [aoTerminar] recebe o erro, ou nulo se deu certo. */
+    aoSalvarTipo: (nome: String, aoTerminar: (String?) -> Unit) -> Unit = { _, fim -> fim(null) },
+    /** Apaga um tipo de dia criado pela usuaria. */
+    aoExcluirTipo: (tipo: TipoDia, aoTerminar: (String?) -> Unit) -> Unit = { _, fim -> fim(null) },
 ) {
     val catalogo = dados.catalogo
     if (ui.escolhendoExercicio) {
@@ -77,6 +84,19 @@ fun TelaMontarTreino(
 
     var info by remember { mutableStateOf<Exercicio?>(null) }
     info?.let { DetalheExercicio(it, catalogo) { info = null } }
+
+    var salvandoTipo by remember { mutableStateOf(false) }
+    if (salvandoTipo) {
+        DialogoSalvarTipo(
+            existentes = catalogo.tiposDia.map { it.nome },
+            aoSalvar = aoSalvarTipo,
+            aoFechar = { salvandoTipo = false },
+        )
+    }
+    var excluindoTipo by remember { mutableStateOf<TipoDia?>(null) }
+    excluindoTipo?.let { tipo ->
+        DialogoExcluirTipo(tipo, aoExcluir = aoExcluirTipo, aoFechar = { excluindoTipo = null })
+    }
 
     Scaffold(
         topBar = {
@@ -136,6 +156,17 @@ fun TelaMontarTreino(
                             label = { Text("Escolher músculos") },
                         )
                     }
+                    ui.tipo?.takeIf { it.proprio }?.let { tipo ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "Tipo criado por você: " + tipo.musculos.joinToString(", ") { catalogo.nomeMusculo(it) },
+                                Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            TextButton(onClick = { excluindoTipo = tipo }) { Text("Excluir tipo") }
+                        }
+                    }
                 }
             }
 
@@ -150,6 +181,11 @@ fun TelaMontarTreino(
                                     onClick = { vm.alternarMusculo(m.id, dados) },
                                     label = { Text(m.nome) },
                                 )
+                            }
+                        }
+                        if (ui.musculos.isNotEmpty()) {
+                            TextButton(onClick = { salvandoTipo = true }, contentPadding = PaddingValues(0.dp)) {
+                                Text("Salvar estes músculos como tipo de dia")
                             }
                         }
                     }
@@ -234,3 +270,91 @@ fun TelaMontarTreino(
         }
     }
 }
+
+/** RF02 — Nome do tipo de dia novo, com os musculos escolhidos. */
+@Composable
+private fun DialogoSalvarTipo(
+    existentes: List<String>,
+    aoSalvar: (nome: String, aoTerminar: (String?) -> Unit) -> Unit,
+    aoFechar: () -> Unit,
+) {
+    var nome by remember { mutableStateOf("") }
+    var salvando by remember { mutableStateOf(false) }
+    var erro by remember { mutableStateOf<String?>(null) }
+    val limpo = nome.trim()
+    val repetido = existentes.any { it.equals(limpo, ignoreCase = true) }
+    AlertDialog(
+        onDismissRequest = { if (!salvando) aoFechar() },
+        title = { Text("Salvar tipo de dia") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "O tipo aparece junto com os outros e monta o treino com estes músculos.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                OutlinedTextField(
+                    value = nome,
+                    onValueChange = { nome = it.take(MAXIMO_NOME_TIPO); erro = null },
+                    label = { Text("Nome (ex.: Glúteo e posterior)") },
+                    singleLine = true,
+                    isError = repetido,
+                    supportingText = if (repetido) ({ Text("Já existe um tipo com esse nome.") }) else null,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                erro?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    salvando = true
+                    aoSalvar(limpo) { e ->
+                        salvando = false
+                        if (e == null) aoFechar() else erro = e
+                    }
+                },
+                enabled = limpo.isNotEmpty() && !repetido && !salvando,
+            ) { Text(if (salvando) "Salvando…" else "Salvar") }
+        },
+        dismissButton = { TextButton(onClick = aoFechar, enabled = !salvando) { Text("Cancelar") } },
+    )
+}
+
+/** RF02 — Confirma a exclusao de um tipo de dia criado pela usuaria. */
+@Composable
+private fun DialogoExcluirTipo(
+    tipo: TipoDia,
+    aoExcluir: (tipo: TipoDia, aoTerminar: (String?) -> Unit) -> Unit,
+    aoFechar: () -> Unit,
+) {
+    var excluindo by remember { mutableStateOf(false) }
+    var erro by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = { if (!excluindo) aoFechar() },
+        title = { Text("Excluir o tipo \u201c${tipo.nome}\u201d?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Os treinos já feitos com ele continuam no histórico, mas passam a aparecer como \u201cTreino livre\u201d.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                erro?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    excluindo = true
+                    aoExcluir(tipo) { e ->
+                        excluindo = false
+                        if (e == null) aoFechar() else erro = e
+                    }
+                },
+                enabled = !excluindo,
+            ) { Text(if (excluindo) "Excluindo…" else "Excluir") }
+        },
+        dismissButton = { TextButton(onClick = aoFechar, enabled = !excluindo) { Text("Cancelar") } },
+    )
+}
+
+private const val MAXIMO_NOME_TIPO = 30

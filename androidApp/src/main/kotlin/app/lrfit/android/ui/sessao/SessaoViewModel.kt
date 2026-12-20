@@ -97,6 +97,17 @@ data class ExercicioUi(
 
     val trocado: Boolean get() = previstoId != executadoId
 
+    /** Como o exercicio fica guardado no plano do treino (para retomar igual). */
+    fun paraPlano(): ItemTreino = ItemTreino(
+        exercicioId = previstoId,
+        series = series.size,
+        repsAlvo = repsAlvo,
+        cargaAlvoKg = cargaAlvoKg,
+        descansoS = descansoS,
+        observacao = observacao,
+        nomeExibicao = nomeFicha,
+    )
+
     /** Nome do que esta sendo feito: o da ficha, ou o do exercicio que entrou na troca. */
     fun nome(catalogo: Catalogo): String =
         if (!trocado && !nomeFicha.isNullOrBlank()) nomeFicha else catalogo.nomeExercicio(executadoId)
@@ -199,6 +210,22 @@ class SessaoViewModel(
     private var esforco: Job? = null
 
     init {
+        // Ordem, exercicios incluidos ou removidos e numero de series ficam guardados no treino:
+        // se o app fechar no meio, o treino volta como estava, e nao como a ficha.
+        viewModelScope.launch {
+            _ui.map { s -> s.sessaoId?.let { id -> id to s.exercicios.map { it.paraPlano() } } }
+                .distinctUntilChanged()
+                .collect { par ->
+                    val (id, plano) = par ?: return@collect
+                    try {
+                        repositorio.salvarPlanoSessao(id, plano)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        // So o retomar fica pior; o treino segue normal.
+                    }
+                }
+        }
         // Circuito: os bipes saem do TreinoService (tocam com a tela bloqueada). Ao encerrar pelo
         // botao, para; ao terminar o tempo, fica ate fechar, para o bipe final sair.
         viewModelScope.launch {

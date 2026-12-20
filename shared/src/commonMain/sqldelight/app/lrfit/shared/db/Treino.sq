@@ -71,6 +71,10 @@ INSERT INTO sessao_local (id, usuario_id, treino_id, inicio, tipo_dia_id, plano)
 sessaoPorId:
 SELECT * FROM sessao_local WHERE id = ?;
 
+-- Lista do treino em andamento (ordem, incluidos, removidos, series). So no aparelho: nao sobe versao.
+atualizarPlanoSessao:
+UPDATE sessao_local SET plano = ? WHERE id = ?;
+
 sessaoAberta:
 SELECT * FROM sessao_local
 WHERE usuario_id = ? AND fim IS NULL AND descartada = 0

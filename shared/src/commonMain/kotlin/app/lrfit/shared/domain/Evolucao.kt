@@ -1,5 +1,7 @@
 package app.lrfit.shared.domain
 
+import kotlin.math.roundToInt
+
 /**
  * RF07 / RF08 / RF15 — Calculos de historico e evolucao a partir das sessoes finalizadas.
  * Datas de calendario (dia, semana) dependem do fuso do aparelho: quem chama passa a funcao
@@ -93,11 +95,16 @@ object Evolucao {
         val duracaoMillis: Long,
         /** Tempo de cardio no periodo. */
         val cardioMillis: Long = 0,
+        /** RF13 — Media da frequencia cardiaca media dos treinos que tem batimentos; nulo se nenhum tem. */
+        val fcMedia: Int? = null,
+        /** Quantos treinos do periodo tem batimentos (relogio ou cinta). */
+        val treinosComFc: Int = 0,
     )
 
     /** RF15 — Totais das sessoes iniciadas em [inicioMillis, fimMillis). */
     fun resumo(historico: List<Sessao>, inicioMillis: Long, fimMillis: Long, catalogo: Map<String, Exercicio> = emptyMap()): ResumoPeriodo {
         val sessoes = historico.filter { it.inicioMillis in inicioMillis until fimMillis }
+        val comFc = sessoes.mapNotNull { it.fcMedia }
         return ResumoPeriodo(
             treinos = sessoes.size,
             series = sessoes.sumOf { it.series.size },
@@ -105,8 +112,34 @@ object Evolucao {
             recordes = sessoes.sumOf { s -> s.series.count { it.recorde } },
             duracaoMillis = sessoes.sumOf { s -> s.fimMillis?.let { (it - s.inicioMillis).coerceAtLeast(0) } ?: 0 },
             cardioMillis = sessoes.sumOf { Cardio.tempoMillis(it.series, catalogo) },
+            fcMedia = comFc.takeIf { it.isNotEmpty() }?.average()?.roundToInt(),
+            treinosComFc = comFc.size,
         )
     }
+
+    /**
+     * RF15 — Treinos esperados pela meta semanal ate agora no periodo: a meta vezes as semanas ja
+     * comecadas (a semana em curso conta inteira). Ex.: meta 3, 10 dias de periodo = 2 semanas = 6.
+     */
+    fun metaNoPeriodo(metaSemanal: Int, inicioMillis: Long, agoraMillis: Long): Int {
+        val dias = ((agoraMillis - inicioMillis) / DIA_MS + 1).coerceAtLeast(1)
+        return metaSemanal * ((dias + 6) / 7).toInt()
+    }
+
+    /**
+     * RF15 — Musculos principais com volume desde [desdeMillis], do mais treinado para o menos
+     * (opcoes do filtro do volume por semana).
+     */
+    fun musculosComVolume(historico: List<Sessao>, desdeMillis: Long, musculoPrincipal: (exercicioId: String) -> String?): List<String> =
+        historico
+            .filter { it.inicioMillis >= desdeMillis }
+            .flatMap { it.series }
+            .filter { it.volumeKg > 0 }
+            .groupBy { musculoPrincipal(it.exercicioId) }
+            .filterKeys { it != null }
+            .mapValues { (_, s) -> s.sumOf { it.volumeKg } }
+            .entries.sortedByDescending { it.value }
+            .map { it.key!! }
 
     /** Cardio — minutos do exercicio em cada sessao, da mais antiga para a mais nova. */
     fun minutosCardio(historico: List<Sessao>, exercicioId: String, desdeMillis: Long? = null): List<Ponto> =
@@ -188,5 +221,6 @@ object Evolucao {
         return total
     }
 
-    private const val SEMANA_MS = 7 * 86_400_000L
+    private const val DIA_MS = 86_400_000L
+    private const val SEMANA_MS = 7 * DIA_MS
 }

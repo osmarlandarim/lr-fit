@@ -18,6 +18,8 @@ import app.lrfit.shared.domain.Treino
 import app.lrfit.shared.domain.VistaCorporal
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.storage.storage
+import io.ktor.http.ContentType
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.postgrest
 import kotlinx.serialization.json.buildJsonObject
@@ -112,9 +114,34 @@ class SupabaseTreinoRemoto(private val supabase: SupabaseClient) : TreinoRemoto 
         supabase.from("exercicio").delete { filter { eq("id", id) } }
     }
 
+    override suspend fun guardarPdfFicha(fichaId: String, pdf: ByteArray): String {
+        // Pasta da usuaria (a politica do bucket so deixa ler e gravar a propria pasta).
+        val caminho = "$usuarioId/$fichaId.pdf"
+        supabase.storage.from(BUCKET_FICHAS).upload(caminho, pdf) {
+            upsert = true
+            contentType = ContentType.Application.Pdf
+        }
+        supabase.from("ficha").update({ set("arquivo_pdf_path", caminho) }) { filter { eq("id", fichaId) } }
+        return caminho
+    }
+
+    override suspend fun baixarPdfFicha(caminho: String): ByteArray =
+        supabase.storage.from(BUCKET_FICHAS).downloadAuthenticated(caminho)
+
+    override suspend fun criarTipoDia(nome: String, musculos: List<String>): TipoDia =
+        supabase.from("tipo_dia")
+            .insert(NovoTipoDiaDto(usuarioId, nome.trim(), COR_TIPO_PROPRIO, musculos.distinct())) { select() }
+            .decodeSingle<TipoDiaDto>()
+            .dominio()
+
+    override suspend fun excluirTipoDia(id: String) {
+        // A RLS so deixa apagar os da propria usuaria; o filtro evita tocar nos padrao do app.
+        supabase.from("tipo_dia").delete { filter { eq("id", id); eq("usuario_id", usuarioId) } }
+    }
+
     override suspend fun fichaAtiva(): Ficha? =
         supabase.from("ficha")
-            .select(Columns.raw("id,nome,criada_em,inicio,semanas,treino(id,nome,tipo_dia_id,dias_semana,ordem,treino_exercicio(*))")) {
+            .select(Columns.raw("id,nome,criada_em,inicio,semanas,arquivo_pdf_path,treino(id,nome,tipo_dia_id,dias_semana,ordem,treino_exercicio(*))")) {
                 filter { eq("ativa", true) }
                 limit(1)
             }
@@ -359,6 +386,20 @@ internal data class ArquivadoDto(val arquivado: Boolean)
 internal data class ExercicioIdDto(@SerialName("exercicio_id") val exercicioId: String)
 
 @Serializable
+internal data class NovoTipoDiaDto(
+    @SerialName("usuario_id") val usuarioId: String,
+    val nome: String,
+    val cor: String,
+    val musculos: List<String>,
+)
+
+/** RF01 — PDFs originais das fichas importadas (privado, pasta de cada usuaria). */
+internal const val BUCKET_FICHAS = "fichas-pdf"
+
+/** Cor dos tipos de dia criados pela usuaria (os padrao tem cor propria). */
+internal const val COR_TIPO_PROPRIO = "#7E57C2"
+
+@Serializable
 internal data class NovoExercicioDto(
     @SerialName("usuario_id") val usuarioId: String,
     val nome: String,
@@ -380,6 +421,7 @@ internal data class FichaDto(
     @SerialName("criada_em") val criadaEm: String? = null,
     val inicio: String? = null,
     val semanas: Int? = null,
+    @SerialName("arquivo_pdf_path") val arquivoPdf: String? = null,
 ) {
     fun dominio() = Ficha(
         id = id,
@@ -388,6 +430,7 @@ internal data class FichaDto(
         inicio = inicio,
         semanas = semanas,
         criadaEm = criadaEm,
+        arquivoPdf = arquivoPdf,
     )
 }
 

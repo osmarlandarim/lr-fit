@@ -52,6 +52,7 @@ import app.lrfit.android.ui.historico.DialogoAjustarHorario
 import app.lrfit.android.ui.historico.DialogoExcluirSessao
 import app.lrfit.android.ui.historico.TelaCorrigirSeries
 import app.lrfit.android.ui.historico.TelaDetalheSessao
+import app.lrfit.android.ui.treino.mensagemErro
 import app.lrfit.android.ui.historico.TelaHistorico
 import app.lrfit.android.ui.inicio.AcoesInicio
 import app.lrfit.android.ui.inicio.TelaInicio
@@ -417,6 +418,18 @@ private fun Tela(rota: Rota, conta: EstadoSessao.Logado, vms: AppVms, escolhas: 
                 }
             },
             aoVoltar = irParaInicio,
+            aoSalvarTipo = { nome, aoTerminar ->
+                vms.treino.criarTipoDia(nome, sugestaoUi.musculos) { r ->
+                    r.onSuccess { vms.sugestao.escolherTipo(it, dados) }
+                    aoTerminar(r.exceptionOrNull()?.let(::mensagemErro))
+                }
+            },
+            aoExcluirTipo = { tipo, aoTerminar ->
+                vms.treino.excluirTipoDia(tipo.id) { r ->
+                    if (r.isSuccess) vms.sugestao.limpar()
+                    aoTerminar(r.exceptionOrNull()?.let(::mensagemErro))
+                }
+            },
         )
         Rota.Historico -> if (dados == null) Carregando() else TelaHistorico(
             dados = dados,
@@ -665,6 +678,7 @@ private fun Tela(rota: Rota, conta: EstadoSessao.Logado, vms: AppVms, escolhas: 
             aoVoltar = { vms.treino.voltarAoInicio(recarregar = false) },
             aoCriarExercicio = vms.treino::adicionarAoCatalogo,
             aoImportarPdf = importarPdf,
+            pdfOriginal = dados.ficha?.arquivoPdf,
         )
         is Rota.ImportarFicha -> if (dados == null) Carregando() else TelaImportarFicha(
             ui = importarUi,

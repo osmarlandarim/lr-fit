@@ -118,6 +118,14 @@ class TreinoRepositorioOffline(
 
     override suspend fun salvarApelidos(apelidos: Map<String, String>) = remoto.salvarApelidos(apelidos)
 
+    override suspend fun guardarPdfFicha(fichaId: String, pdf: ByteArray) = remoto.guardarPdfFicha(fichaId, pdf)
+
+    override suspend fun baixarPdfFicha(caminho: String) = remoto.baixarPdfFicha(caminho)
+
+    override suspend fun criarTipoDia(nome: String, musculos: List<String>) = remoto.criarTipoDia(nome, musculos)
+
+    override suspend fun excluirTipoDia(id: String) = remoto.excluirTipoDia(id)
+
     @OptIn(ExperimentalUuidApi::class)
     override suspend fun iniciarSessao(treinoId: String?, inicioMillis: Long, tipoDiaId: String?, plano: List<ItemTreino>?): Sessao {
         val id = Uuid.random().toString()
@@ -125,6 +133,11 @@ class TreinoRepositorioOffline(
         local { q.inserirSessao(id, uid(), treinoId, inicioMillis, tipoDiaId, planoJson) }
         aoMudar()
         return Sessao(id = id, inicioMillis = inicioMillis, treinoId = treinoId, tipoDia = tipoDiaId, plano = plano)
+    }
+
+    override suspend fun salvarPlanoSessao(sessaoId: String, plano: List<ItemTreino>) {
+        val planoJson = json.encodeToString(ListSerializer(ItemTreino.serializer()), plano)
+        local { q.atualizarPlanoSessao(planoJson, sessaoId) }
     }
 
     @OptIn(ExperimentalUuidApi::class)

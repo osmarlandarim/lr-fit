@@ -79,6 +79,20 @@ interface TreinoRepositorio {
     /** Precisa de internet. RF01 — Lembra "nome do PDF (chave) -> exercicio" para as proximas importacoes. */
     suspend fun salvarApelidos(apelidos: Map<String, String>)
 
+    /** RF01 — Guarda o PDF original da ficha no Storage (privado) e devolve o caminho. */
+    suspend fun guardarPdfFicha(fichaId: String, pdf: ByteArray): String =
+        throw UnsupportedOperationException("guardarPdfFicha")
+
+    /** RF01 — Baixa o PDF original guardado da ficha. */
+    suspend fun baixarPdfFicha(caminho: String): ByteArray = throw UnsupportedOperationException("baixarPdfFicha")
+
+    /** RF02 — Tipo de dia criado pela usuaria (nome e musculos); precisa de internet. */
+    suspend fun criarTipoDia(nome: String, musculos: List<String>): TipoDia =
+        throw UnsupportedOperationException("criarTipoDia")
+
+    /** RF02 — Apaga um tipo de dia da usuaria; os treinos feitos com ele ficam sem tipo. */
+    suspend fun excluirTipoDia(id: String): Unit = throw UnsupportedOperationException("excluirTipoDia")
+
     /** [tipoDiaId] e [plano]: treino montado pela sugestao por tipo de dia (RF02), sem ficha. */
     suspend fun iniciarSessao(
         treinoId: String?,
@@ -86,6 +100,12 @@ interface TreinoRepositorio {
         tipoDiaId: String? = null,
         plano: List<ItemTreino>? = null,
     ): Sessao
+
+    /**
+     * Guarda no aparelho a lista do treino em andamento (ordem, exercicios incluidos ou removidos e
+     * numero de series), para retomar igual se o app fechar no meio. Nao vai para o servidor.
+     */
+    suspend fun salvarPlanoSessao(sessaoId: String, plano: List<ItemTreino>) {}
 
     /** Grava a serie no aparelho e devolve o id dela. */
     suspend fun registrarSerie(sessaoId: String, serie: Serie): String
@@ -140,6 +160,11 @@ interface TreinoRemoto {
     suspend fun fichas(): List<FichaResumo> = emptyList()
     suspend fun salvarFicha(ficha: Ficha): Ficha
     suspend fun salvarApelidos(apelidos: Map<String, String>)
+    suspend fun criarTipoDia(nome: String, musculos: List<String>): TipoDia =
+        throw UnsupportedOperationException("criarTipoDia")
+    suspend fun excluirTipoDia(id: String): Unit = throw UnsupportedOperationException("excluirTipoDia")
+    suspend fun guardarPdfFicha(fichaId: String, pdf: ByteArray): String = throw UnsupportedOperationException("guardarPdfFicha")
+    suspend fun baixarPdfFicha(caminho: String): ByteArray = throw UnsupportedOperationException("baixarPdfFicha")
     suspend fun historico(): List<Sessao>
     suspend fun descansoPadraoS(): Int
 

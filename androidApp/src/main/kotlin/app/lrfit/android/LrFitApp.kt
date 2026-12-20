@@ -113,7 +113,7 @@ class LrFitApp : Application() {
     /** LGPD — Exclusao da conta: apaga o que o aparelho guarda da pessoa. */
     suspend fun apagarDadosLocais(usuarioId: String) = withContext(Dispatchers.IO) {
         banco.treinoQueries.apagarDadosDoUsuario(usuarioId)
-        listOf(File(filesDir, "fotos_exercicio"), File(filesDir, PASTA_FOTOS_PROGRESSO), File(filesDir, "conta"), File(cacheDir, "fotos"), File(cacheDir, "compartilhar"), File(cacheDir, "pdf_recebido"))
+        listOf(File(filesDir, "fotos_exercicio"), File(filesDir, PASTA_FOTOS_PROGRESSO), File(filesDir, "conta"), File(cacheDir, "fotos"), File(cacheDir, "compartilhar"), File(cacheDir, "pdf_recebido"), File(cacheDir, "pdf_ficha"), File(cacheDir, "ocr"))
             .forEach { it.deleteRecursively() }
         cronometro.encerrarTreino()
         deleteSharedPreferences(app.lrfit.android.ui.sessao.EstadoSaida.ARQUIVO)

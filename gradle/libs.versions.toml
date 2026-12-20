@@ -17,6 +17,8 @@ credentials = "1.5.0"
 googleId = "1.1.1"
 pdfbox = "2.0.32"
 pdfboxAndroid = "2.0.27.0"
+# RF01 - PDF escaneado: reconhecimento de texto no aparelho (modelo do Google Play Services).
+mlkitTexto = "19.0.1"
 wearCompose = "1.7.2"
 playServicesWearable = "20.0.1"
 healthServices = "1.1.0"
@@ -46,6 +48,7 @@ wear-protolayout-expression = { group = "androidx.wear.protolayout", name = "pro
 wear-compose-foundation = { group = "androidx.wear.compose", name = "compose-foundation", version.ref = "wearCompose" }
 pdfbox = { group = "org.apache.pdfbox", name = "pdfbox", version.ref = "pdfbox" }
 pdfbox-android = { group = "com.tom-roush", name = "pdfbox-android", version.ref = "pdfboxAndroid" }
+mlkit-texto = { group = "com.google.android.gms", name = "play-services-mlkit-text-recognition", version.ref = "mlkitTexto" }
 androidx-credentials = { group = "androidx.credentials", name = "credentials", version.ref = "credentials" }
 androidx-credentials-play-services = { group = "androidx.credentials", name = "credentials-play-services-auth", version.ref = "credentials" }
 google-identity-googleid = { group = "com.google.android.libraries.identity.googleid", name = "googleid", version.ref = "googleId" }

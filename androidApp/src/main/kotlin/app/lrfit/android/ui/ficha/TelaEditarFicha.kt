@@ -67,6 +67,8 @@ fun TelaEditarFicha(
     aoCriarExercicio: (Exercicio) -> Unit,
     /** Escolher o PDF de uma ficha nova (substitui a atual ao salvar a importacao). */
     aoImportarPdf: () -> Unit,
+    /** Caminho do PDF original da ficha no Storage (nulo = a ficha nao veio de PDF guardado). */
+    pdfOriginal: String? = null,
 ) {
     val treino = ui.ficha.treinos.getOrNull(ui.treinoAtual)
     // Se o Android fechar o app no meio da edicao, as alteracoes voltam ao abrir o editor de novo.
@@ -189,6 +191,7 @@ fun TelaEditarFicha(
                     OutlinedButton(onClick = aoImportarPdf, modifier = Modifier.fillMaxWidth()) {
                         Text(if (ui.ficha.id == null) "Importar do PDF" else "Importar nova ficha do PDF")
                     }
+                    if (pdfOriginal != null && ui.ficha.id != null) BotaoPdfOriginal(pdfOriginal)
                 }
             }
             item {

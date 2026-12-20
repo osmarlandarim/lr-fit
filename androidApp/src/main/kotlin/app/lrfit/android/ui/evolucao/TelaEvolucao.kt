@@ -20,6 +20,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -57,8 +58,8 @@ import app.lrfit.shared.domain.FotoProgresso
 import app.lrfit.android.ui.perfil.formatarMedida
 import app.lrfit.android.ui.perfil.formatarVariacao
 import app.lrfit.shared.domain.Recordes
+import java.time.DayOfWeek
 import java.time.LocalDate
-import java.time.YearMonth
 
 enum class Periodo(val rotulo: String) {
     SEMANAS_4("4 semanas"), MESES_3("3 meses"), MESES_6("6 meses"), ANO("1 ano"), TUDO("Tudo");
@@ -73,6 +74,28 @@ enum class Periodo(val rotulo: String) {
             TUDO -> return null
         }
         return Datas.inicio(inicio)
+    }
+}
+
+/** RF15 — Periodo dos cartoes do topo da Evolucao, comparado com o mesmo ponto do periodo anterior. */
+enum class PeriodoResumo(val rotulo: String, val anterior: String) {
+    SEMANA("Esta semana", "da semana passada"),
+    MES("Este mês", "do mês passado"),
+    TRIMESTRE("3 meses", "dos 3 meses anteriores"),
+    ANO("Este ano", "do ano passado");
+
+    fun inicio(hoje: LocalDate): LocalDate = when (this) {
+        SEMANA -> hoje.with(DayOfWeek.MONDAY)
+        MES -> hoje.withDayOfMonth(1)
+        TRIMESTRE -> hoje.withDayOfMonth(1).minusMonths(2)
+        ANO -> hoje.withDayOfYear(1)
+    }
+
+    fun inicioAnterior(inicio: LocalDate): LocalDate = when (this) {
+        SEMANA -> inicio.minusWeeks(1)
+        MES -> inicio.minusMonths(1)
+        TRIMESTRE -> inicio.minusMonths(3)
+        ANO -> inicio.minusYears(1)
     }
 }
 
@@ -144,13 +167,25 @@ fun TelaEvolucao(
 @Composable
 private fun VisaoGeral(dados: DadosTreino, medidas: List<Medida>, perfil: Perfil?, aoAbrirExercicio: (String) -> Unit, aoAbrirMedidas: () -> Unit, aoSuplementos: () -> Unit, modifier: Modifier) {
     val historico = dados.historico
-    val mes = YearMonth.now()
-    val inicioMes = Datas.inicio(mes.atDay(1))
-    val inicioAnterior = Datas.inicio(mes.minusMonths(1).atDay(1))
-    val atual = Evolucao.resumo(historico, inicioMes, Long.MAX_VALUE, dados.catalogo.exercicios)
-    val anterior = Evolucao.resumo(historico, inicioAnterior, inicioMes, dados.catalogo.exercicios)
+    var periodo by rememberSaveable { mutableStateOf(PeriodoResumo.MES) }
+    val agora = System.currentTimeMillis()
+    val inicioData = periodo.inicio(LocalDate.now())
+    val inicioPeriodo = Datas.inicio(inicioData)
+    // Compara com o mesmo ponto do periodo anterior (ex.: 1 a 20/12 com 1 a 20/11).
+    val inicioAnterior = Datas.inicio(periodo.inicioAnterior(inicioData))
+    val fimAnterior = (inicioAnterior + (agora - inicioPeriodo)).coerceAtMost(inicioPeriodo)
+    val atual = Evolucao.resumo(historico, inicioPeriodo, Long.MAX_VALUE, dados.catalogo.exercicios)
+    val anterior = Evolucao.resumo(historico, inicioAnterior, fimAnterior, dados.catalogo.exercicios)
     val semanas = remember(historico) { Evolucao.volumeSemanal(historico, System.currentTimeMillis(), 8, Datas.inicioDaSemana) }
     var semanaEscolhida by rememberSaveable { mutableStateOf(semanas.lastIndex) }
+    // RF15 — Filtro do volume por semana: so o musculo principal escolhido.
+    val musculoDe: (String) -> String? = { dados.catalogo.exercicios[it]?.musculoPrincipal }
+    val musculosOpcoes = remember(historico) { Evolucao.musculosComVolume(historico, semanas.first().inicioSemanaMillis, musculoDe) }
+    var musculoFiltro by rememberSaveable { mutableStateOf<String?>(null) }
+    val semanasFiltradas = remember(historico, musculoFiltro) {
+        if (musculoFiltro == null) semanas
+        else Evolucao.volumeSemanal(historico, System.currentTimeMillis(), 8, Datas.inicioDaSemana, musculoDe, musculoFiltro)
+    }
     val feitos = remember(historico) { Evolucao.exerciciosFeitos(historico) }
     val recentes = remember(historico) { Evolucao.recordesRecentes(historico, 5) }
 
@@ -171,57 +206,101 @@ private fun VisaoGeral(dados: DadosTreino, medidas: List<Medida>, perfil: Perfil
             item { MedidasCorporais(medidas, aoAbrirMedidas) }
             return@LazyColumn
         }
-        item { Text("Este mês", style = MaterialTheme.typography.titleLarge) }
+        item {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PeriodoResumo.entries.forEach { p ->
+                    FilterChip(selected = p == periodo, onClick = { periodo = p }, label = { Text(p.rotulo) })
+                }
+            }
+        }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Numero("Treinos", atual.treinos.toString(), Modifier.weight(1f))
-                Numero("Volume", Formatos.kg(atual.volumeKg), Modifier.weight(1f))
-                Numero("Recordes", atual.recordes.toString(), Modifier.weight(1f))
-            }
-        }
-        if (atual.cardioMillis > 0) {
-            item {
-                Text("Cardio no mês: " + Formatos.duracao(atual.cardioMillis), style = MaterialTheme.typography.bodyMedium)
-            }
-        }
-        val kcalMes = historico.filter { it.inicioMillis >= inicioMes }.mapNotNull { caloriasDaSessao(it, medidas, dados.catalogo.exercicios, perfil) }
-        if (kcalMes.isNotEmpty()) {
-            item {
-                Text(
-                    textoCalorias(kcalMes.sum()) + " no mês (estimativa pela duração e pelo peso)",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+                NumeroComVariacao("Treinos", atual.treinos.toString(), Evolucao.variacaoPct(atual.treinos.toDouble(), anterior.treinos.toDouble()), Modifier.weight(1f))
+                NumeroComVariacao("Volume", Formatos.kg(atual.volumeKg), Evolucao.variacaoPct(atual.volumeKg, anterior.volumeKg), Modifier.weight(1f))
+                NumeroComVariacao("Recordes", atual.recordes.toString(), null, Modifier.weight(1f))
             }
         }
         item {
             Text(
-                "Mês passado: ${anterior.treinos} treinos · ${Formatos.kg(anterior.volumeKg)}",
+                "Até o mesmo ponto ${periodo.anterior}: ${if (anterior.treinos == 1) "1 treino" else "${anterior.treinos} treinos"} · " +
+                    Formatos.kg(anterior.volumeKg),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        perfil?.metaTreinosSemana?.let { meta ->
+            item {
+                val esperado = Evolucao.metaNoPeriodo(meta, inicioPeriodo, agora)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        "Meta de $meta por semana: ${atual.treinos} de $esperado treinos até agora",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    LinearProgressIndicator(
+                        progress = { (atual.treinos.toFloat() / esperado).coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+        atual.fcMedia?.let { fc ->
+            item {
+                Text(
+                    "FC média nos treinos: $fc bpm (${atual.treinosComFc} de ${atual.treinos} com batimentos)",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+        if (atual.cardioMillis > 0) {
+            item {
+                Text("Cardio: " + Formatos.duracao(atual.cardioMillis), style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        val kcalPeriodo = historico.filter { it.inicioMillis >= inicioPeriodo }.mapNotNull { caloriasDaSessao(it, medidas, dados.catalogo.exercicios, perfil) }
+        if (kcalPeriodo.isNotEmpty()) {
+            item {
+                Text(
+                    textoCalorias(kcalPeriodo.sum()) + " no período (estimativa pela duração e pelo peso)",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
         item { PesoCorporal(medidas, aoAbrirMedidas) }
             item { MedidasCorporais(medidas, aoAbrirMedidas) }
-        item { app.lrfit.android.ui.ciclo.CartaoCiclosEvolucao(dados) }
+        item { app.lrfit.android.ui.ciclo.CartaoCiclosEvolucao(dados, medidas) }
         item { app.lrfit.android.ui.suplementos.CartaoSuplementosEvolucao(dados, medidas, aoSuplementos) }
 
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Volume por semana", style = MaterialTheme.typography.titleLarge)
-                val s = semanas.getOrNull(semanaEscolhida)
+                if (musculosOpcoes.size > 1) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = musculoFiltro == null, onClick = { musculoFiltro = null }, label = { Text("Todos") })
+                        musculosOpcoes.forEach { m ->
+                            FilterChip(
+                                selected = musculoFiltro == m,
+                                onClick = { musculoFiltro = if (musculoFiltro == m) null else m },
+                                label = { Text(dados.catalogo.nomeMusculo(m)) },
+                            )
+                        }
+                    }
+                }
+                val s = semanasFiltradas.getOrNull(semanaEscolhida)
                 if (s != null) {
                     Text(
-                        "Semana de ${Datas.formatar(s.inicioSemanaMillis, "dd/MM")}: ${Formatos.kg(s.volumeKg)} · " +
+                        "Semana de ${Datas.formatar(s.inicioSemanaMillis, "dd/MM")}: ${Formatos.kg(s.volumeKg)}" +
+                            (musculoFiltro?.let { " de " + dados.catalogo.nomeMusculo(it) } ?: "") + " · " +
                             if (s.treinos == 1) "1 treino" else "${s.treinos} treinos",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
                 BarrasSemanais(
-                    valores = semanas.map { it.volumeKg },
+                    valores = semanasFiltradas.map { it.volumeKg },
                     rotulosX = Datas.formatar(semanas.first().inicioSemanaMillis, "dd/MM") to "Esta semana",
                     selecionado = semanaEscolhida,
                     aoSelecionar = { semanaEscolhida = it },
-                    descricao = "Volume nas últimas 8 semanas: " + semanas.joinToString { Formatos.kg(it.volumeKg) },
+                    descricao = "Volume nas últimas 8 semanas" + (musculoFiltro?.let { " de " + dados.catalogo.nomeMusculo(it) } ?: "") +
+                        ": " + semanasFiltradas.joinToString { Formatos.kg(it.volumeKg) },
                 )
             }
         }
@@ -530,6 +609,29 @@ private fun PesoCorporal(medidas: List<Medida>, aoAbrirMedidas: () -> Unit) {
                 aoSelecionar = { escolhido = it },
                 descricao = "Peso corporal: " + pontos.joinToString { "${it.first} ${Formatos.kg(it.second)}" },
             )
+        }
+    }
+}
+
+/** RF15 — Numero do topo com a variacao sobre o mesmo ponto do periodo anterior ("↑ 12%"). */
+@Composable
+private fun NumeroComVariacao(rotulo: String, valor: String, variacao: Double?, modifier: Modifier) {
+    Card(modifier) {
+        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+            Text(rotulo, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(valor, style = MaterialTheme.typography.titleLarge)
+            variacao?.let { v ->
+                val inteiro = Math.round(v)
+                Text(
+                    when {
+                        inteiro > 0 -> "↑ $inteiro%"
+                        inteiro < 0 -> "↓ ${-inteiro}%"
+                        else -> "= igual"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }

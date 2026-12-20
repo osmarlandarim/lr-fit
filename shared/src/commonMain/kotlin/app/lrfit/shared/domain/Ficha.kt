@@ -21,6 +21,8 @@ data class Ficha(
     val semanas: Int? = null,
     /** Dia em que a ficha foi criada ("2026-12-18"); nulo = ainda nao salva. */
     val criadaEm: String? = null,
+    /** RF01 — PDF original da ficha no bucket privado fichas-pdf; nulo = sem PDF guardado. */
+    val arquivoPdf: String? = null,
 ) {
     /** Dia de inicio do ciclo: o escolhido ou o da criacao. */
     val inicioCiclo: String? get() = inicio ?: criadaEm

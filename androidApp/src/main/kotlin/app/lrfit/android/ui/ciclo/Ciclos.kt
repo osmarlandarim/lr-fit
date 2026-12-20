@@ -26,6 +26,9 @@ import app.lrfit.android.ui.treino.DadosTreino
 import app.lrfit.shared.domain.CicloTreino
 import app.lrfit.shared.domain.Evolucao
 import app.lrfit.shared.domain.FichaResumo
+import app.lrfit.shared.domain.Medida
+import app.lrfit.android.ui.perfil.formatarMedida
+import app.lrfit.android.ui.perfil.formatarVariacao
 import java.time.Instant
 import java.time.LocalDate
 import java.time.OffsetDateTime
@@ -113,7 +116,7 @@ fun CartaoCicloInicio(dados: DadosTreino, aoEditarFicha: () -> Unit, aoImportarP
 
 /** Evolucao — ciclo atual comparado com os anteriores (por semana, para duracoes diferentes). */
 @Composable
-fun CartaoCiclosEvolucao(dados: DadosTreino) {
+fun CartaoCiclosEvolucao(dados: DadosTreino, medidas: List<Medida> = emptyList()) {
     val resumos = CiclosApp.comparacao(dados)
     if (resumos.isEmpty()) return
     val suplementos by (LocalContext.current.applicationContext as LrFitApp).suplementos.dados.collectAsStateWithLifecycle()
@@ -136,7 +139,13 @@ fun CartaoCiclosEvolucao(dados: DadosTreino) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 resumos.forEachIndexed { i, r ->
                     if (i > 0) HorizontalDivider()
-                    LinhaCiclo(r, if (i == 0) anterior else null, linhaSuplementos(r))
+                    LinhaCiclo(
+                        r,
+                        if (i == 0) anterior else null,
+                        linhaSuplementos(r),
+                        textoMedidasCiclo(r.ciclo, medidas),
+                        textoCargasCiclo(r.ciclo, dados),
+                    )
                 }
             }
         }
@@ -157,7 +166,13 @@ fun CartaoCiclosEvolucao(dados: DadosTreino) {
 }
 
 @Composable
-private fun LinhaCiclo(r: CicloTreino.Resumo, anterior: CicloTreino.Resumo?, suplementos: String?) {
+private fun LinhaCiclo(
+    r: CicloTreino.Resumo,
+    anterior: CicloTreino.Resumo?,
+    suplementos: String?,
+    medidas: String?,
+    cargas: String?,
+) {
     val c = r.ciclo
     val periodo = CiclosApp.data(c.inicioDia) + " a " + (c.fimDia?.let(CiclosApp::data) ?: "hoje")
     val semanas = (r.dias / 7.0).let { if (it < 1) "${r.dias} " + (if (r.dias == 1) "dia" else "dias") else "${it.roundToInt()} " + if (it.roundToInt() == 1) "semana" else "semanas" }
@@ -173,6 +188,12 @@ private fun LinhaCiclo(r: CicloTreino.Resumo, anterior: CicloTreino.Resumo?, sup
             ).joinToString(" · "),
             style = MaterialTheme.typography.bodyMedium,
         )
+        if (medidas != null) {
+            Text("Medidas: $medidas", style = MaterialTheme.typography.bodySmall)
+        }
+        if (cargas != null) {
+            Text("Cargas: $cargas", style = MaterialTheme.typography.bodySmall)
+        }
         if (suplementos != null) {
             Text("Suplementos: $suplementos", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -180,6 +201,24 @@ private fun LinhaCiclo(r: CicloTreino.Resumo, anterior: CicloTreino.Resumo?, sup
 }
 
 private fun arredondar(v: Double) = (v * 10).roundToInt() / 10.0
+
+/** "Peso 65 → 63,5 kg (−1,5 kg) · Cintura 80 → 78 cm (−2 cm)"; nulo sem dois registros no ciclo. */
+fun textoMedidasCiclo(ciclo: CicloTreino.Ciclo, medidas: List<Medida>): String? =
+    CicloTreino.medidas(ciclo, medidas, CiclosApp.hoje())
+        .filter { !it.campo.ladoEsquerdo }
+        .takeIf { it.isNotEmpty() }
+        ?.joinToString(" · ") { m ->
+            m.campo.rotulo + " " + Formatos.numero(m.inicio) + " → " + formatarMedida(m.campo, m.fim) +
+                " (" + formatarVariacao(m.campo, m.diferenca) + ")"
+        }
+
+/** "Supino 32 → 35 kg · Rosca 10 → 12 kg" (primeiro e ultimo treino do ciclo); nulo sem repeticao. */
+fun textoCargasCiclo(ciclo: CicloTreino.Ciclo, dados: DadosTreino, limite: Int = 3): String? =
+    CicloTreino.cargas(ciclo, dados.historico, CiclosApp.hoje(), CiclosApp::diaDe, limite)
+        .takeIf { it.isNotEmpty() }
+        ?.joinToString(" · ") { c ->
+            dados.catalogo.nomeExercicio(c.exercicioId) + " " + Formatos.numero(c.inicioKg) + " → " + Formatos.kg(c.fimKg)
+        }
 
 /** " ↑12%" contra o ciclo anterior; vazio sem base. */
 private fun variacao(atual: Double, anterior: Double?): String {

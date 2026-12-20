@@ -4,4 +4,6 @@
     <cache-path name="fotos" path="fotos/" />
     <!-- RF14: imagem do resumo do treino para compartilhar. -->
     <cache-path name="compartilhar" path="compartilhar/" />
+    <!-- RF01: PDF original da ficha, baixado do Storage para abrir no leitor de PDF. -->
+    <cache-path name="pdf_ficha" path="pdf_ficha/" />
 </paths>

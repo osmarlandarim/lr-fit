@@ -21,6 +21,8 @@ import app.lrfit.android.ui.historico.Datas
 import app.lrfit.android.ui.perfil.formatarMedida
 import app.lrfit.android.ui.perfil.formatarVariacao
 import app.lrfit.shared.domain.AnguloFoto
+import app.lrfit.shared.domain.CicloTreino
+import app.lrfit.shared.domain.Evolucao
 import app.lrfit.shared.domain.RelatorioEvolucao
 import app.lrfit.shared.domain.TipoMedida
 import java.io.File
@@ -33,6 +35,9 @@ import kotlin.math.max
  */
 object RelatorioPdf {
 
+    /** RF15 — Relatorio de um ciclo de treino: o ciclo e o anterior a ele, para comparar por semana. */
+    class Ciclo(val atual: CicloTreino.Resumo, val anterior: CicloTreino.Resumo?)
+
     /** Fotos do comeco e do fim do periodo, por angulo. */
     class Fotos(val antes: String, val depois: String, val porAngulo: Map<AnguloFoto, Pair<Bitmap?, Bitmap?>>)
 
@@ -44,10 +49,40 @@ object RelatorioPdf {
         pesos: List<Pair<String, Double>>,
         fotos: Fotos?,
         nomeExercicio: (String) -> String,
+        ciclo: Ciclo? = null,
     ): File {
         val doc = PdfDocument()
         val e = Escritor(doc)
         e.cabecalho(nome, r)
+
+        if (ciclo != null) {
+            val c = ciclo.atual
+            e.titulo("Ciclo de treino")
+            val posicao = if (c.ciclo.fimDia == null) {
+                val p = CicloTreino.posicao(c.ciclo, app.lrfit.android.ui.ciclo.CiclosApp.hoje())
+                if (p.total != null) "semana ${p.semana} de ${p.total}" else "semana ${p.semana}"
+            } else {
+                val semanas = Math.round(c.dias / 7.0)
+                if (semanas <= 1) "${c.dias} dias" else "$semanas semanas"
+            }
+            e.texto(c.ciclo.nome + " · " + posicao + " · " + Formatos.numero(Math.round(c.treinosPorSemana * 10) / 10.0) + " treinos por semana")
+            ciclo.anterior?.let { a ->
+                fun pct(atual: Double, antes: Double) = Evolucao.variacaoPct(atual, antes)?.let { v ->
+                    val n = Math.round(v)
+                    if (n > 0) " (+$n%)" else if (n < 0) " (−${-n}%)" else " (igual)"
+                } ?: ""
+                e.texto(
+                    "Comparado ao ciclo anterior (" + a.ciclo.nome + "), por semana: treinos " +
+                        Formatos.numero(Math.round(a.treinosPorSemana * 10) / 10.0) + " → " +
+                        Formatos.numero(Math.round(c.treinosPorSemana * 10) / 10.0) + pct(c.treinosPorSemana, a.treinosPorSemana) +
+                        " · volume " + Formatos.kg(Math.round(a.volumePorSemana).toDouble()) + " → " +
+                        Formatos.kg(Math.round(c.volumePorSemana).toDouble()) + pct(c.volumePorSemana, a.volumePorSemana) +
+                        " · recordes no ciclo " + a.recordes + " → " + c.recordes,
+                    e.secundario,
+                )
+            }
+            e.texto("Início e fim da tabela de exercícios e das medidas = começo e fim do ciclo.", e.secundario)
+        }
 
         e.titulo("Resumo")
         e.indicadores(

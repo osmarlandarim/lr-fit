@@ -145,6 +145,12 @@ fun TelaImportarFicha(
             item {
                 Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (ui.erro != null) Mensagem(ui.erro, erro = true)
+                    if (ui.escaneado) {
+                        Mensagem(
+                            "Este PDF é uma imagem (escaneado). Li as letras da imagem: confira os nomes, as séries e as repetições antes de salvar.",
+                            erro = false,
+                        )
+                    }
                     val itens = ui.treinos.flatMap { it.itens }
                     val conferir = itens.count { it.tipo == Tipo.PARECIDO }
                     val novos = itens.count { it.tipo == Tipo.NOVO }

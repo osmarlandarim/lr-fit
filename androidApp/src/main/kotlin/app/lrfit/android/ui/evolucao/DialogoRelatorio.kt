@@ -45,7 +45,8 @@ import java.time.LocalDate
 
 /** Periodos do relatorio. */
 enum class PeriodoRelatorio(val rotulo: String) {
-    ESTE_MES("Este mês"), MES_PASSADO("Mês passado"), DIAS_30("Últimos 30 dias"), MESES_3("Últimos 3 meses"), PERSONALIZADO("Escolher datas");
+    ESTE_MES("Este mês"), MES_PASSADO("Mês passado"), DIAS_30("Últimos 30 dias"), MESES_3("Últimos 3 meses"),
+    CICLO_ATUAL("Ciclo atual"), CICLO_ANTERIOR("Ciclo anterior"), PERSONALIZADO("Escolher datas");
 
     /** Inicio e fim (inclusivo). */
     fun datas(hoje: LocalDate): Pair<LocalDate, LocalDate>? = when (this) {
@@ -53,7 +54,8 @@ enum class PeriodoRelatorio(val rotulo: String) {
         MES_PASSADO -> hoje.minusMonths(1).withDayOfMonth(1).let { it to it.plusMonths(1).minusDays(1) }
         DIAS_30 -> hoje.minusDays(29) to hoje
         MESES_3 -> hoje.minusMonths(3).plusDays(1) to hoje
-        PERSONALIZADO -> null
+        // Os ciclos vem da ficha: o dialogo calcula as datas.
+        CICLO_ATUAL, CICLO_ANTERIOR, PERSONALIZADO -> null
     }
 }
 
@@ -79,7 +81,16 @@ fun DialogoRelatorio(
     var gerando by rememberSaveable { mutableStateOf(false) }
     var erro by rememberSaveable { mutableStateOf<String?>(null) }
 
-    val (de, ate) = periodo.datas(hoje) ?: (LocalDate.parse(deTexto) to LocalDate.parse(ateTexto))
+    // Ciclos de treino (do atual para o mais antigo): o relatorio pode ser de um ciclo inteiro.
+    val ciclos = androidx.compose.runtime.remember(dados) { app.lrfit.android.ui.ciclo.CiclosApp.comparacao(dados) }
+    val cicloEscolhido = when (periodo) {
+        PeriodoRelatorio.CICLO_ATUAL -> ciclos.getOrNull(0)
+        PeriodoRelatorio.CICLO_ANTERIOR -> ciclos.getOrNull(1)
+        else -> null
+    }
+    val (de, ate) = cicloEscolhido?.let {
+        LocalDate.ofEpochDay(it.ciclo.inicioDia) to LocalDate.ofEpochDay(it.ciclo.fimDia ?: app.lrfit.android.ui.ciclo.CiclosApp.hoje())
+    } ?: periodo.datas(hoje) ?: (LocalDate.parse(deTexto) to LocalDate.parse(ateTexto))
     val invalido = de > ate
     val fotosNoPeriodo = fotos.filter { it.data in de.toString()..ate.toString() }
     val datasFotos = fotosNoPeriodo.map { it.data }.distinct().sorted()
@@ -119,8 +130,12 @@ fun DialogoRelatorio(
                 } else null
                 val pesos = if (!incluirMedidas) emptyList()
                 else Corpo.serie(medidas, CampoMedida.PESO, de.toString()).filter { it.first <= ate.toString() }
+                val cicloPdf = cicloEscolhido?.let { c ->
+                    val i = ciclos.indexOf(c)
+                    RelatorioPdf.Ciclo(c, ciclos.getOrNull(i + 1))
+                }
                 val arquivo = withContext(Dispatchers.IO) {
-                    RelatorioPdf.gerar(contexto, relatorio, nome, pesos, fotosPdf, dados.catalogo::nomeExercicio)
+                    RelatorioPdf.gerar(contexto, relatorio, nome, pesos, fotosPdf, dados.catalogo::nomeExercicio, cicloPdf)
                 }
                 if (comoImagem) {
                     val imagens = withContext(Dispatchers.IO) { RelatorioPdf.imagens(contexto, arquivo) }
@@ -150,7 +165,13 @@ fun DialogoRelatorio(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PeriodoRelatorio.entries.forEach { p ->
+                    PeriodoRelatorio.entries.filter { p ->
+                        when (p) {
+                            PeriodoRelatorio.CICLO_ATUAL -> ciclos.isNotEmpty()
+                            PeriodoRelatorio.CICLO_ANTERIOR -> ciclos.size > 1
+                            else -> true
+                        }
+                    }.forEach { p ->
                         FilterChip(selected = p == periodo, onClick = { periodo = p }, label = { Text(p.rotulo) })
                     }
                 }
@@ -159,9 +180,17 @@ fun DialogoRelatorio(
                     CampoData("Até", ateTexto, { it?.let { d -> ateTexto = d } }, Modifier.fillMaxWidth())
                 } else {
                     Text(
-                        "${Datas.formatar(de, "dd/MM/yyyy")} a ${Datas.formatar(ate, "dd/MM/yyyy")}",
+                        (cicloEscolhido?.let { it.ciclo.nome + ": " } ?: "") +
+                            "${Datas.formatar(de, "dd/MM/yyyy")} a ${Datas.formatar(ate, "dd/MM/yyyy")}",
                         style = MaterialTheme.typography.bodyMedium,
                     )
+                    if (cicloEscolhido != null) {
+                        Text(
+                            "Com a comparação por semana com o ciclo anterior, e as cargas e medidas do começo e do fim do ciclo.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
                 if (invalido) {
                     Text("A data inicial vem depois da final.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)

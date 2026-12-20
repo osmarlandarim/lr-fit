@@ -10,6 +10,7 @@ import app.lrfit.shared.domain.CorrecaoSeries
 import app.lrfit.shared.domain.Serie
 import app.lrfit.shared.domain.Ficha
 import app.lrfit.shared.domain.Sessao
+import app.lrfit.shared.domain.TipoDia
 import app.lrfit.shared.treino.Catalogo
 import app.lrfit.shared.treino.TreinoRepositorio
 import kotlinx.coroutines.CancellationException
@@ -142,6 +143,36 @@ class TreinoViewModel(private val repositorio: TreinoRepositorio) : ViewModel() 
     }
 
     private var pendentesJob: Job? = null
+
+    /** RF02 — Salva os musculos escolhidos como tipo de dia da usuaria; [aoTerminar] recebe o tipo ou o erro. */
+    fun criarTipoDia(nome: String, musculos: List<String>, aoTerminar: (Result<TipoDia>) -> Unit) {
+        viewModelScope.launch {
+            val r = try {
+                Result.success(repositorio.criarTipoDia(nome, musculos))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+            if (r.isSuccess) recarregar()
+            aoTerminar(r)
+        }
+    }
+
+    /** RF02 — Apaga um tipo de dia da usuaria. */
+    fun excluirTipoDia(id: String, aoTerminar: (Result<Unit>) -> Unit) {
+        viewModelScope.launch {
+            val r = try {
+                Result.success(repositorio.excluirTipoDia(id))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+            if (r.isSuccess) recarregar()
+            aoTerminar(r)
+        }
+    }
 
     fun recarregar() {
         _ui.update { it.copy(carregando = true, erro = null) }

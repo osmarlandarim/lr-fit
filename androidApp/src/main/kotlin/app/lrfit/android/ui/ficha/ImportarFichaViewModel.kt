@@ -62,6 +62,8 @@ data class ImportarFichaUi(
     val ajustandoNovo: Int? = null,
     val salvando: Boolean = false,
     val erro: String? = null,
+    /** O PDF nao tinha texto: os exercicios vieram do reconhecimento da imagem (conferir com atencao). */
+    val escaneado: Boolean = false,
 )
 
 /** RF01 — Importa a ficha do PDF da treinadora: le no aparelho, liga aos exercicios e salva. */
@@ -75,6 +77,9 @@ class ImportarFichaViewModel(private val repositorio: TreinoRepositorio) : ViewM
     /** Exercicios ja criados numa tentativa anterior de salvar (evita duplicar ao tentar de novo). */
     private val criados = mutableMapOf<String, String>()
 
+    /** O PDF lido, para guardar no Storage depois de salvar a ficha. */
+    private var pdf: ByteArray? = null
+
     /** [nomeArquivo]: nome original, quando o PDF veio de outro app (ja copiado para o cache). */
     fun ler(contexto: Context, uri: Uri, catalogo: Catalogo, nomeArquivo: String? = null) {
         leitura?.cancel()
@@ -82,17 +87,19 @@ class ImportarFichaViewModel(private val repositorio: TreinoRepositorio) : ViewM
         _ui.value = ImportarFichaUi(lendo = true)
         leitura = viewModelScope.launch {
             try {
-                val linhas = LeitorPdfAparelho.ler(contexto, uri)
-                val ficha = LeitorFichaPdf.ler(linhas)
+                val leitura = LeitorPdfAparelho.ler(contexto, uri)
+                pdf = leitura.bytes
+                val ficha = LeitorFichaPdf.ler(leitura.linhas)
                 if (ficha.treinos.isEmpty()) {
                     _ui.value = ImportarFichaUi(
-                        erroLeitura = "Não encontrei os exercícios neste PDF. A importação lê fichas com as colunas " +
-                            "Exercício, Séries e Repetições ou com a prescrição \"3 × 8–12\" ao lado do exercício.",
+                        erroLeitura = (if (leitura.escaneado) "Este PDF é uma imagem (escaneado) e não encontrei os exercícios nas letras reconhecidas. " else "Não encontrei os exercícios neste PDF. ") +
+                            "A importação lê fichas com as colunas Exercício, Séries e Repetições ou com a prescrição \"3 × 8–12\" ao lado do exercício.",
                     )
                     return@launch
                 }
                 val ativos = catalogo.exercicios.values.filter { !it.arquivado }
                 _ui.value = ImportarFichaUi(
+                    escaneado = leitura.escaneado,
                     nomeFicha = ficha.nome ?: (nomeArquivo ?: LeitorPdfAparelho.nomeArquivo(contexto, uri))?.removeSuffix(".pdf")?.take(60) ?: "Ficha do PDF",
                     treinos = ficha.treinos.map { t ->
                         TreinoRevisao(
@@ -216,7 +223,7 @@ class ImportarFichaViewModel(private val repositorio: TreinoRepositorio) : ViewM
                 }
 
                 // 3. A ficha.
-                repositorio.salvarFicha(
+                val salva = repositorio.salvarFicha(
                     Ficha(
                         nome = s.nomeFicha.trim(),
                         origem = Ficha.ORIGEM_PDF,
@@ -238,7 +245,20 @@ class ImportarFichaViewModel(private val repositorio: TreinoRepositorio) : ViewM
                         },
                     ),
                 )
+                // 4. O PDF original, no Storage privado. Se falhar, a ficha fica salva sem ele.
+                val arquivo = pdf
+                val fichaId = salva.id
+                if (arquivo != null && fichaId != null) {
+                    try {
+                        repositorio.guardarPdfFicha(fichaId, arquivo)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        // Sem internet para o arquivo: so nao da para abrir o PDF original depois.
+                    }
+                }
                 criados.clear()
+                pdf = null
                 _ui.value = ImportarFichaUi()
                 aoSalvar()
             } catch (e: CancellationException) {
@@ -252,6 +272,7 @@ class ImportarFichaViewModel(private val repositorio: TreinoRepositorio) : ViewM
     fun limpar() {
         leitura?.cancel()
         criados.clear()
+        pdf = null
         _ui.value = ImportarFichaUi()
     }
 

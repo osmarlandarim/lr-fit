@@ -94,6 +94,54 @@ object CicloTreino {
         )
     }
 
+    /** Uma medida no comeco e no fim do ciclo (datas ISO dos registros usados). */
+    data class MedidaCiclo(val campo: CampoMedida, val inicio: Double, val fim: Double, val inicioData: String, val fimData: String) {
+        val diferenca: Double get() = fim - inicio
+    }
+
+    /**
+     * Medidas no comeco e no fim do ciclo. Comeco: o ultimo registro ate o inicio do ciclo (no
+     * maximo [FOLGA_MEDIDA_DIAS] antes) ou, sem ele, o primeiro dentro do ciclo. Fim: o ultimo
+     * registro dentro do ciclo. So campos com dois registros em dias diferentes.
+     */
+    fun medidas(ciclo: Ciclo, medidas: List<Medida>, hojeDia: Long, campos: List<CampoMedida> = CampoMedida.entries): List<MedidaCiclo> {
+        val fim = ciclo.fimDia ?: hojeDia
+        return campos.mapNotNull { campo ->
+            val pontos = Corpo.serie(medidas, campo).mapNotNull { (data, v) -> diaDe(data)?.let { Triple(it, data, v) } }
+            val comeco = pontos.lastOrNull { it.first in (ciclo.inicioDia - FOLGA_MEDIDA_DIAS)..ciclo.inicioDia }
+                ?: pontos.firstOrNull { it.first in ciclo.inicioDia..fim }
+                ?: return@mapNotNull null
+            val final = pontos.lastOrNull { it.first in ciclo.inicioDia..fim } ?: return@mapNotNull null
+            if (final.first <= comeco.first) null
+            else MedidaCiclo(campo, comeco.third, final.third, comeco.second, final.second)
+        }
+    }
+
+    /** Maior carga de um exercicio no primeiro e no ultimo treino do ciclo em que foi feito. */
+    data class CargaCiclo(val exercicioId: String, val inicioKg: Double, val fimKg: Double, val treinos: Int) {
+        val diferenca: Double get() = fimKg - inicioKg
+    }
+
+    /**
+     * Cargas do comeco e do fim do ciclo, dos exercicios com carga feitos em pelo menos 2 treinos
+     * dele, do mais feito para o menos (no maximo [limite]).
+     */
+    fun cargas(ciclo: Ciclo, historico: List<Sessao>, hojeDia: Long, diaDe: (Long) -> Long, limite: Int = 5): List<CargaCiclo> {
+        val fim = ciclo.fimDia ?: hojeDia
+        return historico
+            .filter { diaDe(it.inicioMillis) in ciclo.inicioDia..fim }
+            .sortedBy { it.inicioMillis }
+            .flatMap { s -> s.series.filter { it.pesoKg > 0 }.groupBy { it.exercicioId }.map { (id, ss) -> id to ss.maxOf { it.pesoKg } } }
+            .groupBy({ it.first }, { it.second })
+            .filterValues { it.size >= 2 }
+            .map { (id, cargas) -> CargaCiclo(id, cargas.first(), cargas.last(), cargas.size) }
+            .sortedByDescending { it.treinos }
+            .take(limite)
+    }
+
+    /** Ate quantos dias antes do ciclo uma medida ainda vale como "comeco". */
+    const val FOLGA_MEDIDA_DIAS = 14
+
     /** Resumos dos ultimos [limite] ciclos, do atual para o mais antigo. */
     fun comparacao(
         fichas: List<FichaResumo>,

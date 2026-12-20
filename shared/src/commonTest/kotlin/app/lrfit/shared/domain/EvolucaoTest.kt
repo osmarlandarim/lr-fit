@@ -99,4 +99,33 @@ class EvolucaoTest {
         assertEquals(setOf(1L, 10L, 20L), porDia.keys)
         assertEquals(mapOf<String?, Int>("a" to 2, "b" to 1), Evolucao.frequenciaPorTreino(historico))
     }
+
+    @Test
+    fun fcMediaDoPeriodoSoComTreinosQueTemBatimentos() {
+        val sessoes = listOf(
+            Sessao("a", 1 * dia, fcMedia = 120),
+            Sessao("b", 2 * dia, fcMedia = 131),
+            Sessao("c", 3 * dia),
+        )
+        val r = Evolucao.resumo(sessoes, 0, 10 * dia)
+        assertEquals(126, r.fcMedia)
+        assertEquals(2, r.treinosComFc)
+        assertNull(Evolucao.resumo(listOf(Sessao("c", 3 * dia)), 0, 10 * dia).fcMedia)
+    }
+
+    @Test
+    fun metaContaAsSemanasJaComecadasDoPeriodo() {
+        assertEquals(3, Evolucao.metaNoPeriodo(3, 0, 0))
+        assertEquals(3, Evolucao.metaNoPeriodo(3, 0, 6 * dia + 1))
+        assertEquals(6, Evolucao.metaNoPeriodo(3, 0, 9 * dia))
+        assertEquals(15, Evolucao.metaNoPeriodo(3, 0, 30 * dia))
+    }
+
+    @Test
+    fun musculosComVolumeDoMaisTreinadoParaOMenos() {
+        val musculo = mapOf("supino" to "peito", "remada" to "costas")
+        // Supino: 240 + 550 + 240 = 1030; remada: 400.
+        assertEquals(listOf("peito", "costas"), Evolucao.musculosComVolume(historico, 0) { musculo[it] })
+        assertEquals(listOf("peito"), Evolucao.musculosComVolume(historico, 15 * dia) { musculo[it] })
+    }
 }

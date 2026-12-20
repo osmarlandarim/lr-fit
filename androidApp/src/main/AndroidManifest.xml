@@ -26,6 +26,9 @@
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
 
+        <!-- RF01: modelo de reconhecimento de texto (PDF escaneado) baixado junto com o app pelo Google Play. -->
+        <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="ocr" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"

@@ -62,4 +62,38 @@ class CicloTreinoTest {
         assertEquals(1, r.recordes)
         assertEquals(1.0, r.treinosPorSemana)
     }
+
+    @Test
+    fun medidasDoComecoEDoFimDoCiclo() {
+        val inicio = CicloTreino.diaDe("2026-11-01")!!
+        val ciclo = CicloTreino.Ciclo("f", "Ciclo", inicio, CicloTreino.diaDe("2026-11-30"), 4)
+        val medidas = listOf(
+            Medida("1", "2026-10-10", pesoKg = 70.0),
+            Medida("2", "2026-10-25", pesoKg = 65.0, cinturaCm = 80.0),
+            Medida("3", "2026-11-15", pesoKg = 64.0),
+            Medida("4", "2026-11-28", pesoKg = 63.5),
+            Medida("5", "2026-12-10", pesoKg = 60.0),
+        )
+        val r = CicloTreino.medidas(ciclo, medidas, inicio + 100)
+        // Peso: 25/10 (ate 14 dias antes) -> 28/11 (ultimo dentro). Cintura: so um registro, fica de fora.
+        assertEquals(listOf(CicloTreino.MedidaCiclo(CampoMedida.PESO, 65.0, 63.5, "2026-10-25", "2026-11-28")), r)
+    }
+
+    @Test
+    fun cargasDoPrimeiroEDoUltimoTreinoDoCiclo() {
+        val ciclo = CicloTreino.Ciclo("f", "Ciclo", 10, 40, null)
+        fun s(id: String, dia: Long, vararg series: Serie) = Sessao(id, dia, series = series.toList())
+        fun serie(ex: String, kg: Double) = Serie(ex, 1, kg, 10, 0)
+        val historico = listOf(
+            s("a", 12, serie("supino", 30.0), serie("supino", 32.0), serie("rosca", 10.0)),
+            s("b", 20, serie("supino", 34.0)),
+            s("c", 30, serie("supino", 35.0), serie("rosca", 12.0), serie("prancha", 0.0)),
+            s("fora", 50, serie("supino", 50.0)),
+        )
+        val r = CicloTreino.cargas(ciclo, historico, 100, { it })
+        assertEquals(
+            listOf(CicloTreino.CargaCiclo("supino", 32.0, 35.0, 3), CicloTreino.CargaCiclo("rosca", 10.0, 12.0, 2)),
+            r,
+        )
+    }
 }
