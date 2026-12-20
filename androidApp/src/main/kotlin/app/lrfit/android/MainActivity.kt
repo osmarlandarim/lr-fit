@@ -63,6 +63,7 @@ class MainActivity : FragmentActivity() {
     override fun onStop() {
         super.onStop()
         app.travaFotos.appSaiu()
+        app.atualizador.appSaiu()
     }
 
     /** Toque em qualquer lugar do app: reinicia a contagem do limite da tela ligada. */

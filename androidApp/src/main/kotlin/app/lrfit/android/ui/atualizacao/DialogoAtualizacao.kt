@@ -25,6 +25,7 @@ import java.util.Locale
 @Composable
 fun DialogoAtualizacao(atualizador: Atualizador) {
     val estado by atualizador.estado.collectAsStateWithLifecycle()
+    val emTreino by atualizador.emTreino.collectAsStateWithLifecycle()
     val escopo = rememberCoroutineScope()
 
     // Volta da tela "Instalar apps desconhecidos": se liberou, segue a instalacao.
@@ -45,6 +46,8 @@ fun DialogoAtualizacao(atualizador: Atualizador) {
         is Estado.Instalando -> e.versao
         is Estado.Falhou -> e.versao
     }
+    // Aviso novo espera o treino acabar e aparece sozinho depois.
+    if (emTreino && estado is Estado.Disponivel) return
     val ocupado = estado is Estado.Baixando || estado is Estado.Instalando
     val podeAdiar = !versao.obrigatoria && !ocupado
 

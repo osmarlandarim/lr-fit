@@ -49,9 +49,29 @@ class Atualizador(
     private val _estado = MutableStateFlow<Estado>(Estado.Nada)
     val estado: StateFlow<Estado> = _estado.asStateFlow()
 
-    /** "Depois" so vale ate o app fechar; versao obrigatoria nao pode ser adiada. */
+    /**
+     * "Depois" vale ate o app ficar mais de [FORA_PARA_LEMBRAR] fora da tela (fechar e abrir de novo).
+     * Nao depende do processo morrer: no Samsung ele costuma continuar vivo depois de fechar o app.
+     * Versao obrigatoria nao pode ser adiada.
+     */
     private var adiadaAte: Int = 0
+    private var saiuEm = 0L
     private var ultimaVerificacao = 0L
+    /** Ultima versao nova encontrada: volta a aparecer sem consultar o servidor de novo. */
+    private var encontrada: VersaoApp? = null
+
+    /** Com treino em andamento o aviso espera: atualizar reinicia o app no meio do treino. */
+    private val _emTreino = MutableStateFlow(false)
+    val emTreino: StateFlow<Boolean> = _emTreino.asStateFlow()
+
+    fun treinoEmAndamento(sim: Boolean) {
+        _emTreino.value = sim
+    }
+
+    /** O app saiu da tela (MainActivity.onStop). */
+    fun appSaiu() {
+        saiuEm = System.currentTimeMillis()
+    }
 
     private val pasta get() = File(contexto.cacheDir, "atualizacao")
 
@@ -60,13 +80,20 @@ class Atualizador(
         // Build de debug (".debug") e outro app: nao se atualiza por aqui.
         if (BuildConfig.DEBUG) return
         val agora = System.currentTimeMillis()
-        if (!forcar && agora - ultimaVerificacao < UMA_HORA) return
-        ultimaVerificacao = agora
-        limparArquivosAntigos()
+        if (saiuEm != 0L && agora - saiuEm > FORA_PARA_LEMBRAR) adiadaAte = 0
+        saiuEm = 0L
 
-        val versao = repositorio.maisNova(BuildConfig.VERSION_CODE).getOrNull() ?: return
+        val versao = if (forcar || agora - ultimaVerificacao >= UMA_HORA) {
+            ultimaVerificacao = agora
+            limparArquivosAntigos()
+            // Sem internet, fica com a que ja tinha encontrado.
+            repositorio.maisNova(BuildConfig.VERSION_CODE).fold({ it.also { v -> encontrada = v } }, { encontrada })
+        } else {
+            encontrada
+        } ?: return
         if (!versao.obrigatoria && versao.codigo <= adiadaAte && !forcar) return
-        if (_estado.value is Estado.Baixando || _estado.value is Estado.Instalando) return
+        // Ja esta mostrando, baixando ou pedindo permissao: nao volta para o comeco.
+        if (_estado.value != Estado.Nada) return
         _estado.value = Estado.Disponivel(versao)
     }
 
@@ -201,5 +228,6 @@ class Atualizador(
 
     private companion object {
         const val UMA_HORA = 60 * 60 * 1000L
+        const val FORA_PARA_LEMBRAR = 30 * 1000L
     }
 }

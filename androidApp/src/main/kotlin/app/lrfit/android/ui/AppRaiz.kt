@@ -11,6 +11,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
@@ -256,7 +257,15 @@ private fun Tela(rota: Rota, conta: EstadoSessao.Logado, vms: AppVms, escolhas: 
     val irParaInicio = { irPara(Rota.Inicio) }
 
     // RF06 — Tela ligada conforme a preferencia (padrao: enquanto houver treino em andamento).
-    app.lrfit.android.ui.perfil.ManterTelaLigada(treinoEmAndamento = sessaoUi.sessaoId != null || dados?.sessaoAberta != null)
+    val treinoEmAndamento = sessaoUi.sessaoId != null || dados?.sessaoAberta != null
+    app.lrfit.android.ui.perfil.ManterTelaLigada(treinoEmAndamento = treinoEmAndamento)
+
+    // Testadores: o aviso de versao nova espera o treino terminar.
+    val atualizador = (LocalContext.current.applicationContext as LrFitApp).atualizador
+    DisposableEffect(treinoEmAndamento) {
+        atualizador.treinoEmAndamento(treinoEmAndamento)
+        onDispose { atualizador.treinoEmAndamento(false) }
+    }
 
     // Lembretes dos suplementos: reagenda quando a lista ou as marcacoes de hoje mudam.
     app.lrfit.android.ui.suplementos.ManterLembretesSuplementos()
