@@ -56,17 +56,34 @@ class ControleMusica(context: Context) {
     private var atual: MediaController? = null
     private var observando = false
 
+    /** Quem quer acompanhar o player agora: a tela do treino e/ou o relogio. */
+    private val interessados = mutableSetOf<String>()
+
     fun ligar(ligado: Boolean) {
         prefs.edit { putBoolean(CHAVE_LIGADO, ligado) }
         _ligado.value = ligado
-        if (!ligado) parar()
+        if (!ligado) desligar() else if (interessados.isNotEmpty()) comecar()
     }
 
     /** O Android liberou o acesso as notificacoes para o LR-FIT. */
     fun temAcesso(): Boolean = app.packageName in NotificationManagerCompat.getEnabledListenerPackages(app)
 
-    /** Comeca a acompanhar o player (enquanto a tela do treino estiver aberta). */
-    fun observar() {
+    /**
+     * Comeca a acompanhar o player: [quem] e a tela do treino ([TELA]) ou o relogio ([RELOGIO]),
+     * que precisa da musica mesmo com o celular bloqueado durante o treino.
+     */
+    fun observar(quem: String = TELA) {
+        interessados += quem
+        comecar()
+    }
+
+    /** [quem] nao precisa mais do player; para de acompanhar quando ninguem mais precisa. */
+    fun parar(quem: String = TELA) {
+        interessados -= quem
+        if (interessados.isEmpty()) desligar()
+    }
+
+    private fun comecar() {
         if (observando || !_ligado.value || !temAcesso()) return
         try {
             sessoes.addOnActiveSessionsChangedListener(aoMudarSessoes, componente, principal)
@@ -77,7 +94,7 @@ class ControleMusica(context: Context) {
         }
     }
 
-    fun parar() {
+    private fun desligar() {
         if (observando) runCatching { sessoes.removeOnActiveSessionsChangedListener(aoMudarSessoes) }
         observando = false
         trocarControles(emptyList())
@@ -176,10 +193,12 @@ class ControleMusica(context: Context) {
         )
     }
 
-    private companion object {
-        const val TAG = "ControleMusica"
-        const val ARQUIVO = "musica"
-        const val CHAVE_LIGADO = "mini_player"
-        const val CHAVE_ULTIMO_APP = "ultimo_app"
+    companion object {
+        const val TELA = "tela"
+        const val RELOGIO = "relogio"
+        private const val TAG = "ControleMusica"
+        private const val ARQUIVO = "musica"
+        private const val CHAVE_LIGADO = "mini_player"
+        private const val CHAVE_ULTIMO_APP = "ultimo_app"
     }
 }

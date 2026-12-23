@@ -67,11 +67,22 @@ fun TelaRelogio(
                 }
             }
             val circuito = estado.circuito?.takeIf { !it.encerrado }
-            when {
-                !estado.ativo -> SemTreino(doDia)
-                circuito != null -> TelaCircuito(estado, circuito, aoComando, aoTrocarFase)
-                fimDescanso != null && agora < fimDescanso -> Descanso(estado, fimDescanso - agora, bpm, aoComando)
-                else -> Exercicios(estado, bpm, aoComando)
+            if (!estado.ativo) {
+                SemTreino(doDia)
+            } else {
+                // RF17 — Com treino, deslizar para o lado abre a musica do celular; voltar desliza de volta.
+                val paginas = androidx.wear.compose.foundation.pager.rememberPagerState { 2 }
+                androidx.wear.compose.material3.HorizontalPagerScaffold(pagerState = paginas) {
+                    androidx.wear.compose.foundation.pager.HorizontalPager(state = paginas) { pagina ->
+                        if (pagina == 1) {
+                            TelaMusica(estado.musica, aoComando)
+                        } else when {
+                            circuito != null -> TelaCircuito(estado, circuito, aoComando, aoTrocarFase)
+                            fimDescanso != null && agora < fimDescanso -> Descanso(estado, fimDescanso - agora, bpm, aoComando)
+                            else -> Exercicios(estado, bpm, aoComando)
+                        }
+                    }
+                }
             }
         }
     }

@@ -101,4 +101,15 @@ class ProtocoloRelogioTest {
         assertNull(ProtocoloRelogio.doDia(""))
         assertNull(ProtocoloRelogio.doDia("lixo"))
     }
+
+    @Test
+    fun musicaEComandosDeMusicaIdaEVolta() {
+        val estado = EstadoRelogio(ativo = true, treinoNome = "A", musica = MusicaRelogio(titulo = "Song", artista = "Banda", tocando = true))
+        assertEquals(estado, ProtocoloRelogio.estado(ProtocoloRelogio.codificar(estado)))
+        listOf(ComandoRelogio.MusicaTocarPausar, ComandoRelogio.MusicaProxima, ComandoRelogio.MusicaAnterior).forEach {
+            assertEquals(it, ProtocoloRelogio.comando(ProtocoloRelogio.codificar(it)))
+        }
+        // Celular sem o recurso (versao antiga): o relogio recebe musica nula e mostra o aviso.
+        assertNull(ProtocoloRelogio.estado("""{"ativo":true}""").musica)
+    }
 }

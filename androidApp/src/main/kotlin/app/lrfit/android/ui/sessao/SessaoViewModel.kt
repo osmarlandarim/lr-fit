@@ -193,6 +193,8 @@ class SessaoViewModel(
     private val agora: () -> Long = System::currentTimeMillis,
     /** Foto do exercicio criado no meio do treino (nulo nos testes). */
     private val fotos: FotosAparelho? = null,
+    /** RF17 — Musica do celular, para a tela de musica do relogio (nulo nos testes). */
+    private val musica: app.lrfit.android.musica.ControleMusica? = null,
 ) : ViewModel() {
 
     private val _ui = MutableStateFlow(SessaoUi())
@@ -239,12 +241,44 @@ class SessaoViewModel(
         }
         if (relogio != null) {
             // O relogio espelha a tela: cada mudanca (serie, descanso) vai para o pulso.
+            if (musica != null) {
+                // Com treino aberto, acompanha o player para o relogio (tambem com o celular bloqueado).
+                viewModelScope.launch {
+                    _ui.map { it.sessaoId != null && it.resumo == null }.distinctUntilChanged()
+                        .combine(musica.ligado) { aberto, ligado -> aberto && ligado }
+                        .collect { if (it) musica.observar(app.lrfit.android.musica.ControleMusica.RELOGIO) else musica.parar(app.lrfit.android.musica.ControleMusica.RELOGIO) }
+                }
+            }
             viewModelScope.launch {
-                combine(_ui, cronometro.estado, ::estadoRelogio).collect { relogio.publicar(it) }
+                val semMusica = kotlinx.coroutines.flow.flowOf<app.lrfit.android.musica.MusicaTocando?>(null)
+                val semOpcao = kotlinx.coroutines.flow.flowOf(false)
+                combine(_ui, cronometro.estado, musica?.musica ?: semMusica, musica?.ligado ?: semOpcao) { ui, treino, m, ligado ->
+                    estadoRelogio(ui, treino).let { e -> if (e.ativo) e.copy(musica = musicaRelogio(m, ligado)) else e }
+                }.collect { relogio.publicar(it) }
             }
             viewModelScope.launch { relogio.comandos.collect(::aplicarDoRelogio) }
             viewModelScope.launch { relogio.batimentos.collect(::registrarBatimentos) }
         }
+    }
+
+    /** RF17 — O que a tela de musica do relogio mostra. */
+    private fun musicaRelogio(m: app.lrfit.android.musica.MusicaTocando?, ligado: Boolean): app.lrfit.shared.relogio.MusicaRelogio {
+        val controle = musica
+        return when {
+            controle == null || !ligado -> app.lrfit.shared.relogio.MusicaRelogio(
+                aviso = "Ligue \u201cControle de música no treino\u201d no Perfil do celular.",
+            )
+            !controle.temAcesso() -> app.lrfit.shared.relogio.MusicaRelogio(
+                aviso = "Libere o acesso à música no celular (Perfil \u203a Controle de música no treino).",
+            )
+            m == null -> app.lrfit.shared.relogio.MusicaRelogio(aviso = "Nenhuma música tocando no celular.")
+            else -> app.lrfit.shared.relogio.MusicaRelogio(titulo = m.titulo, artista = m.artista, tocando = m.tocando)
+        }
+    }
+
+    override fun onCleared() {
+        musica?.parar(app.lrfit.android.musica.ControleMusica.RELOGIO)
+        super.onCleared()
     }
 
     private fun estadoRelogio(ui: SessaoUi, treino: TreinoAtivo?): EstadoRelogio {
@@ -319,6 +353,9 @@ class SessaoViewModel(
             ComandoRelogio.ContinuarCircuito -> continuarCircuito()
             ComandoRelogio.VoltaCircuito -> voltaDoCircuito()
             ComandoRelogio.EncerrarCircuito -> encerrarCircuito()
+            ComandoRelogio.MusicaTocarPausar -> musica?.tocarOuPausar()
+            ComandoRelogio.MusicaProxima -> musica?.proxima()
+            ComandoRelogio.MusicaAnterior -> musica?.anterior()
         }
     }
 
@@ -1161,8 +1198,14 @@ class SessaoViewModel(
     }
 
     companion object {
-        fun fabrica(repositorio: TreinoRepositorio, cronometro: CronometroTreino, relogio: PonteRelogio, fotos: FotosAparelho): ViewModelProvider.Factory = viewModelFactory {
-            initializer { SessaoViewModel(repositorio, cronometro, relogio, fotos = fotos) }
+        fun fabrica(
+            repositorio: TreinoRepositorio,
+            cronometro: CronometroTreino,
+            relogio: PonteRelogio,
+            fotos: FotosAparelho,
+            musica: app.lrfit.android.musica.ControleMusica,
+        ): ViewModelProvider.Factory = viewModelFactory {
+            initializer { SessaoViewModel(repositorio, cronometro, relogio, fotos = fotos, musica = musica) }
         }
     }
 }

@@ -28,6 +28,20 @@ data class EstadoRelogio(
     val aviso: String? = null,
     /** Funcional, etapa 2 — circuito em andamento no celular. */
     val circuito: CircuitoRelogio? = null,
+    /** RF17 — Musica que toca no celular; nulo = celular com versao sem esse recurso. */
+    val musica: MusicaRelogio? = null,
+)
+
+/**
+ * RF17 — Musica do celular para a tela de musica do relogio. Sem [titulo], [aviso] diz por que
+ * (opcao desligada, sem acesso, nada tocando).
+ */
+@Serializable
+data class MusicaRelogio(
+    val titulo: String? = null,
+    val artista: String? = null,
+    val tocando: Boolean = false,
+    val aviso: String? = null,
 )
 
 /**
@@ -106,6 +120,19 @@ sealed interface ComandoRelogio {
     @Serializable
     @SerialName("encerrar_circuito")
     data object EncerrarCircuito : ComandoRelogio
+
+    /** RF17 — Controle da musica que toca no celular. */
+    @Serializable
+    @SerialName("musica_tocar_pausar")
+    data object MusicaTocarPausar : ComandoRelogio
+
+    @Serializable
+    @SerialName("musica_proxima")
+    data object MusicaProxima : ComandoRelogio
+
+    @Serializable
+    @SerialName("musica_anterior")
+    data object MusicaAnterior : ComandoRelogio
 }
 
 /** RF13 — Batimentos lidos no relogio durante o treino que comecou em [inicioSessaoMillis]. */
