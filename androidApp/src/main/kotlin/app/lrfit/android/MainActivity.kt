@@ -13,6 +13,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import app.lrfit.android.descanso.TreinoService
+import app.lrfit.android.importacao.ImportadorAtividades
 import app.lrfit.android.ui.AppRaiz
 import app.lrfit.android.ui.perfil.PerfilViewModel
 import app.lrfit.android.ui.exercicios.MeusExerciciosViewModel
@@ -47,7 +48,10 @@ class MainActivity : FragmentActivity() {
         enableEdgeToEdge()
         tratarLink(intent)
         // Recriada (ex.: girou a tela): o PDF desse intent ja foi recebido.
-        if (savedInstanceState == null) receberPdf(intent)
+        if (savedInstanceState == null) {
+            receberPdf(intent)
+            receberAtividade(intent)
+        }
         manterNotificacaoDoTreino()
         setContent {
             LrFitTheme {
@@ -61,6 +65,8 @@ class MainActivity : FragmentActivity() {
         app.travaFotos.appVoltou()
         // Testadores: procura versao nova ao abrir ou voltar ao app (no maximo uma vez por hora).
         lifecycleScope.launch { app.atualizador.verificar() }
+        // Pasta de atividades (.FIT): procura arquivos novos ao abrir o app.
+        lifecycleScope.launch { app.importadorAtividades.verificarAoAbrir() }
     }
 
     override fun onStop() {
@@ -79,6 +85,26 @@ class MainActivity : FragmentActivity() {
         super.onNewIntent(intent)
         tratarLink(intent)
         receberPdf(intent)
+        receberAtividade(intent)
+    }
+
+    /** Arquivo .FIT vindo do iGPSPORT, relogio etc. (Compartilhar ou "Abrir com"). */
+    private fun receberAtividade(intent: Intent?) {
+        if (intent == null || intent.type == "application/pdf") return
+        lifecycleScope.launch {
+            // Le o nome do arquivo fora da thread da tela.
+            val uri = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                ImportadorAtividades.uriDoIntent(this@MainActivity, intent)
+            }
+            if (uri == null) {
+                // Texto ou link compartilhado com "Importar atividade".
+                if (intent.action == Intent.ACTION_SEND) {
+                    app.importadorAtividades.avisar("Nada para importar", "Para importar uma atividade, compartilhe o arquivo .FIT do pedal ou da corrida.")
+                }
+                return@launch
+            }
+            app.importadorAtividades.importarArquivo(uri)
+        }
     }
 
     /** RF01 — PDF da ficha vindo do WhatsApp (Compartilhar) ou de "Abrir com". */

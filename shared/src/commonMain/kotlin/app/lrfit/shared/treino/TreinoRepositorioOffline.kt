@@ -6,6 +6,8 @@ import app.lrfit.shared.db.BancoLrFit
 import app.lrfit.shared.db.Serie_local
 import app.lrfit.shared.db.Sessao_local
 import app.lrfit.shared.domain.AmostraFc
+import app.lrfit.shared.domain.ArquivoFit
+import app.lrfit.shared.domain.AtividadeExterna
 import app.lrfit.shared.domain.Batimentos
 import app.lrfit.shared.domain.CorrecaoSeries
 import app.lrfit.shared.domain.Exercicio
@@ -286,6 +288,48 @@ class TreinoRepositorioOffline(
                     q.apagarSessao(s.id)
                 }
         }
+    }
+
+    override suspend fun importarAtividades(resumos: List<ArquivoFit.Resumo>): List<Importacao> {
+        val uid = uid()
+        // Catalogo e historico da copia salva; sem copia ainda, carrega do Supabase (que salva uma).
+        val copia = lerCopia(uid)?.first ?: run { carregar(); lerCopia(uid)?.first }
+            ?: error("Sem os dados do app para importar")
+        val noHistorico = copia.historico.map { it.id }.toSet()
+        var mudou = false
+        val resultado = resumos.map { resumo ->
+            when (val r = AtividadeExterna.sessao(resumo, uid, copia.catalogo.exercicios)) {
+                is AtividadeExterna.Resultado.Recusada -> Importacao.Recusada(r.motivo)
+                is AtividadeExterna.Resultado.Pronta -> {
+                    val s = r.sessao
+                    val gravada = local {
+                        if (s.id in noHistorico || q.sessaoPorId(s.id).executeAsOneOrNull() != null) return@local false
+                        q.transaction {
+                            q.inserirSessao(s.id, uid, null, s.inicioMillis, null, null)
+                            q.finalizarSessao(requireNotNull(s.fimMillis), s.id)
+                            for (serie in s.series) {
+                                q.inserirSerie(
+                                    requireNotNull(serie.id), s.id, serie.exercicioId, null, serie.numero.toLong(),
+                                    0.0, 0L, serie.feitaEmMillis, 0L, serie.duracaoS?.toLong(), serie.distanciaKm,
+                                )
+                            }
+                            if (s.fonteFc != null && s.fcMedia != null && s.fcMax != null) {
+                                q.atualizarFcSessao(s.fonteFc, s.fcMedia.toLong(), s.fcMax.toLong(), s.id)
+                            }
+                        }
+                        true
+                    }
+                    if (gravada) {
+                        mudou = true
+                        Importacao.Nova(s, r.nome)
+                    } else {
+                        Importacao.JaExistia(s, r.nome)
+                    }
+                }
+            }
+        }
+        if (mudou) aoMudar()
+        return resultado
     }
 
     private suspend fun salvarCopia(uid: String, copia: CopiaRemota) = local {

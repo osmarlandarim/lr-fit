@@ -35,9 +35,12 @@ object Formatos {
     /** Carga da ultima vez: "25 kg × 10". */
     fun cargaReps(kg: Double, reps: Int): String = "${kg(kg)} × $reps"
 
-    /** Cardio: "20 min" ou "20 min · 2,5 km". */
-    fun cardio(duracaoS: Int, distanciaKm: Double?): String =
-        "${Cardio.minutos(duracaoS)} min" + (distanciaKm?.let { " · ${numero(it)} km" } ?: "")
+    /** Cardio: "20 min", "20 min · 2,5 km" ou, de 1 hora para cima, "1 h 12 min · 28,4 km". */
+    fun cardio(duracaoS: Int, distanciaKm: Double?): String {
+        val min = Cardio.minutos(duracaoS)
+        val tempo = if (min < 60) "$min min" else if (min % 60 == 0) "${min / 60} h" else "${min / 60} h ${min % 60} min"
+        return tempo + (distanciaKm?.let { " · ${numero(it)} km" } ?: "")
+    }
 
     /** Tempo de uma serie: 45 -> "45 s"; 90 -> "1 min 30 s"; 1200 -> "20 min". */
     fun segundos(s: Int): String = when {

@@ -3,6 +3,8 @@ package app.lrfit.shared.treino
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import app.lrfit.shared.db.BancoLrFit
 import app.lrfit.shared.domain.AmostraFc
+import app.lrfit.shared.domain.ArquivoFit
+import app.lrfit.shared.domain.AtividadeExterna
 import app.lrfit.shared.domain.Batimentos
 import app.lrfit.shared.domain.Exercicio
 import app.lrfit.shared.domain.Ficha
@@ -16,6 +18,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -29,7 +32,7 @@ private class RemotoFalso : TreinoRemoto {
 
     private fun rede() { if (semInternet) throw java.io.IOException("sem internet") }
 
-    override suspend fun catalogo(): Catalogo { rede(); return Catalogo(mapOf("supino" to Exercicio("supino", "Supino", "peitoral")), emptyMap()) }
+    override suspend fun catalogo(): Catalogo { rede(); return Catalogo(mapOf("supino" to Exercicio("supino", "Supino", "peitoral"), "ciclismo" to Exercicio("ciclismo", "Ciclismo (rua)", "cardio")), emptyMap()) }
     override suspend fun criarExercicio(exercicio: Exercicio): Exercicio { rede(); return exercicio }
     override suspend fun atualizarExercicio(exercicio: Exercicio) { rede() }
     var emUsoRemoto = false
@@ -341,5 +344,25 @@ class OfflineTest {
         sincronizador.sincronizar()
         assertNull(repo.resumoBatimentos(sessao.id))
         assertTrue(remoto.amostras.isEmpty())
+    }
+    @Test
+    fun `atividade de arquivo FIT vira treino, sincroniza e nao duplica`() = runTest {
+        repo.carregar()
+        val pedal = ArquivoFit.Resumo(relogio, 3600, 3400, 30_000.0, 2, 0, 140, 170, 250, 700)
+
+        val nova = repo.importarAtividades(listOf(pedal)).single()
+        assertIs<Importacao.Nova>(nova)
+        assertEquals("Ciclismo (rua)", nova.nome)
+        val noHistorico = repo.carregar().historico.single { it.id == nova.sessao.id }
+        assertEquals(relogio + 3_600_000, noHistorico.fimMillis)
+        assertEquals(30.0, noHistorico.series.single().distanciaKm)
+
+        // De novo (antes e depois de enviar): ja existia, nada duplica.
+        assertIs<Importacao.JaExistia>(repo.importarAtividades(listOf(pedal)).single())
+        sincronizador.sincronizar()
+        assertEquals(1, remoto.series.size)
+        assertEquals(Triple(AtividadeExterna.FONTE_FC, 140, 170), remoto.fcSessao[nova.sessao.id])
+        assertIs<Importacao.JaExistia>(repo.importarAtividades(listOf(pedal)).single())
+        assertEquals(1, repo.carregar().historico.count { it.id == nova.sessao.id })
     }
 }

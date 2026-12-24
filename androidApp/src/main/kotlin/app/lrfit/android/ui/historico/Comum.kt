@@ -76,10 +76,20 @@ object CoresTreino {
 fun DadosTreino.nomeTreino(treinoId: String?): String =
     ficha?.treinos?.firstOrNull { it.id == treinoId }?.let { "Treino ${it.nome}" } ?: "Treino"
 
-/** Nome da sessao: treino da ficha, tipo de dia (RF02) ou so "Treino". */
+/** Nome da sessao: treino da ficha, tipo de dia (RF02), a atividade (pedal importado...) ou "Treino livre". */
 fun DadosTreino.nomeSessao(sessao: Sessao): String =
     if (sessao.treinoId != null) nomeTreino(sessao.treinoId)
-    else sessao.tipoDia?.let { id -> catalogo.tiposDia.firstOrNull { it.id == id }?.nome } ?: "Treino livre"
+    else sessao.tipoDia?.let { id -> catalogo.tiposDia.firstOrNull { it.id == id }?.nome } ?: atividadeUnica(sessao) ?: "Treino livre"
+
+/** Treino de um exercicio de cardio so (pedal ou corrida importados do .FIT, por exemplo): o nome dele. */
+private fun DadosTreino.atividadeUnica(sessao: Sessao): String? {
+    val id = sessao.series.map { it.exercicioId }.distinct().singleOrNull() ?: return null
+    return catalogo.exercicios[id]?.takeIf { it.cardio }?.nome
+}
+
+/** Treino so de cardio (pedal, corrida...): mostra distancia em vez de series e volume. */
+fun DadosTreino.soCardio(sessao: Sessao): Boolean =
+    sessao.series.isNotEmpty() && sessao.series.all { catalogo.exercicios[it.exercicioId]?.cardio == true }
 
 fun DadosTreino.letraTreino(treinoId: String?): String =
     ficha?.treinos?.firstOrNull { it.id == treinoId }?.nome ?: "•"
@@ -109,11 +119,18 @@ fun CartaoSessao(sessao: Sessao, dados: DadosTreino, aoAbrir: () -> Unit) {
                     style = MaterialTheme.typography.titleSmall,
                 )
                 val recordes = sessao.series.count { it.recorde }
+                val cardio = dados.soCardio(sessao)
+                val km = sessao.series.sumOf { it.distanciaKm ?: 0.0 }
                 Text(
                     listOfNotNull(
                         Formatos.duracao(sessao.fimOuUltimaSerie() - sessao.inicioMillis),
-                        if (sessao.series.isEmpty()) "só tempo" else "${sessao.series.size} séries",
-                        Formatos.kg(sessao.volumeTotalKg).takeIf { sessao.series.isNotEmpty() },
+                        when {
+                            sessao.series.isEmpty() -> "só tempo"
+                            cardio -> null
+                            else -> "${sessao.series.size} séries"
+                        },
+                        "${Formatos.numero(km)} km".takeIf { cardio && km > 0 },
+                        Formatos.kg(sessao.volumeTotalKg).takeIf { sessao.series.isNotEmpty() && !cardio },
                         recordes.takeIf { it > 0 }?.let { if (it == 1) "1 recorde" else "$it recordes" },
                     ).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,

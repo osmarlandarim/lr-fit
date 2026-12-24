@@ -129,7 +129,10 @@ fun TelaDetalheSessao(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (porExercicio.isNotEmpty()) {
+            // Pedal, corrida...: so cardio, sem "fazer de novo" e com distancia no lugar do volume.
+            val cardio = dados.soCardio(sessao)
+            val km = sessao.series.sumOf { it.distanciaKm ?: 0.0 }
+            if (porExercicio.isNotEmpty() && !cardio) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Button(
@@ -154,18 +157,34 @@ fun TelaDetalheSessao(
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Numero("Duração", Formatos.duracao(resumo.duracaoMillis), Modifier.weight(1f))
-                    Numero("Volume", Formatos.kg(resumo.volumeKg), Modifier.weight(1f))
+                    if (cardio) {
+                        if (km > 0) Numero("Distância", "${Formatos.numero(km)} km", Modifier.weight(1f))
+                    } else {
+                        Numero("Volume", Formatos.kg(resumo.volumeKg), Modifier.weight(1f))
+                    }
                     if (kcal != null) Numero("Calorias", textoCalorias(kcal), Modifier.weight(1f))
                 }
             }
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Numero("Exercícios", resumo.exercicios.toString(), Modifier.weight(1f))
-                    Numero("Séries", resumo.series.toString(), Modifier.weight(1f))
-                    Numero("Recordes", resumo.recordes.toString(), Modifier.weight(1f))
+            if (cardio) {
+                val movimentoS = sessao.series.sumOf { it.duracaoS ?: 0 }
+                app.lrfit.shared.domain.AtividadeExterna.velocidadeKmH(km, movimentoS)?.let { v ->
+                    item {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Numero("Em movimento", Formatos.duracao(movimentoS * 1000L), Modifier.weight(1f))
+                            Numero("Velocidade média", "${Formatos.numero(v)} km/h", Modifier.weight(1f))
+                        }
+                    }
+                }
+            } else {
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Numero("Exercícios", resumo.exercicios.toString(), Modifier.weight(1f))
+                        Numero("Séries", resumo.series.toString(), Modifier.weight(1f))
+                        Numero("Recordes", resumo.recordes.toString(), Modifier.weight(1f))
+                    }
                 }
             }
-            if (resumo.cardioMillis > 0) {
+            if (resumo.cardioMillis > 0 && !cardio) {
                 item { Text("Cardio: " + Formatos.duracao(resumo.cardioMillis), style = MaterialTheme.typography.bodyLarge) }
             }
             sessao.fcMedia?.let { media -> item { Text(textoFrequencia(media, sessao.fcMax), style = MaterialTheme.typography.bodyLarge) } }

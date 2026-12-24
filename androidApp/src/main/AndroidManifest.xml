@@ -46,6 +46,26 @@
                 <data android:mimeType="application/pdf" />
             </intent-filter>
 
+            <!-- Atividade de fora (pedal, corrida...): arquivo .FIT pelo Compartilhar do iGPSPORT, relogio etc.
+                 O iGPSPORT manda como "qualquer tipo" e o Android nao filtra pela extensao: o app confere
+                 o arquivo e recusa o que nao for .FIT. -->
+            <intent-filter android:label="Importar atividade">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+
+            <!-- Atividade de fora: "Abrir com" LR-FIT num .FIT (gerenciador de arquivos). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/vnd.ant.fit" />
+                <data android:mimeType="application/fit" />
+                <data android:mimeType="application/x-fit" />
+                <data android:mimeType="application/octet-stream" />
+            </intent-filter>
+
             <!-- RF01: "Abrir com" LR-FIT num PDF (gerenciador de arquivos, e-mail...). -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

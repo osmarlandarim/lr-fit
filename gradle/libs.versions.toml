@@ -16,6 +16,7 @@ biometric = "1.1.0"
 credentials = "1.5.0"
 googleId = "1.1.1"
 pdfbox = "2.0.32"
+garminFit = "21.223.0"
 pdfboxAndroid = "2.0.27.0"
 # RF01 - PDF escaneado: reconhecimento de texto no aparelho (modelo do Google Play Services).
 mlkitTexto = "19.0.1"
@@ -47,6 +48,8 @@ wear-protolayout-material3 = { group = "androidx.wear.protolayout", name = "prot
 wear-protolayout-expression = { group = "androidx.wear.protolayout", name = "protolayout-expression", version.ref = "wearProtolayout" }
 wear-compose-foundation = { group = "androidx.wear.compose", name = "compose-foundation", version.ref = "wearCompose" }
 pdfbox = { group = "org.apache.pdfbox", name = "pdfbox", version.ref = "pdfbox" }
+# So nos testes: gera arquivos .FIT de exemplo (o app usa o leitor proprio, ArquivoFit).
+garmin-fit = { group = "com.garmin", name = "fit", version.ref = "garminFit" }
 pdfbox-android = { group = "com.tom-roush", name = "pdfbox-android", version.ref = "pdfboxAndroid" }
 mlkit-texto = { group = "com.google.android.gms", name = "play-services-mlkit-text-recognition", version.ref = "mlkitTexto" }
 androidx-credentials = { group = "androidx.credentials", name = "credentials", version.ref = "credentials" }

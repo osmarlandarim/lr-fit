@@ -62,7 +62,7 @@ class LrFitApp : Application(), androidx.lifecycle.ViewModelStoreOwner {
 
     private val remoto by lazy { SupabaseTreinoRemoto(supabase) }
 
-    private val usuarioId: () -> String? = { supabase.auth.currentUserOrNull()?.id }
+    val usuarioId: () -> String? = { supabase.auth.currentUserOrNull()?.id }
 
     val treinoRepositorio: TreinoRepositorio by lazy {
         TreinoRepositorioOffline(
@@ -119,6 +119,9 @@ class LrFitApp : Application(), androidx.lifecycle.ViewModelStoreOwner {
     /** RF15 — Lembrete para registrar as medidas. */
     val lembreteMedidas by lazy { LembreteMedidasAparelho(this) }
 
+    /** Atividades de fora (pedal, corrida...) em arquivo .FIT: compartilhado ou da pasta vigiada. */
+    val importadorAtividades by lazy { app.lrfit.android.importacao.ImportadorAtividades(this) }
+
     /** LGPD — Exclusao da conta: apaga o que o aparelho guarda da pessoa. */
     suspend fun apagarDadosLocais(usuarioId: String) = withContext(Dispatchers.IO) {
         banco.treinoQueries.apagarDadosDoUsuario(usuarioId)
@@ -131,6 +134,8 @@ class LrFitApp : Application(), androidx.lifecycle.ViewModelStoreOwner {
         deleteSharedPreferences(app.lrfit.android.ui.perfil.TelaLigada.ARQUIVO)
         deleteSharedPreferences(app.lrfit.android.ui.perfil.TravaFotos.ARQUIVO)
         deleteSharedPreferences(app.lrfit.android.ui.perfil.PreferenciasTreino.ARQUIVO)
+        importadorAtividades.esquecerPasta()
+        deleteSharedPreferences(app.lrfit.android.importacao.ImportadorAtividades.ARQUIVO)
         app.lrfit.android.lembrete.LembreteSuplementos.cancelarTodos(this@LrFitApp)
     }
 

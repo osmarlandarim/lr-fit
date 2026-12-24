@@ -230,6 +230,9 @@ private fun Conteudo(
         }
         item { app.lrfit.android.ui.suplementos.ItemPerfilSuplementos(acoes.aoSuplementos) }
 
+        item { Secao("Atividades de fora") }
+        item { ItensAtividadesFit() }
+
         item { Secao("Preferências") }
         item { Linha("Descanso padrão", Formatos.cronometro(p.descansoPadraoS.toLong()), acoes.aoEditar) }
         item { OpcaoAvisos() }

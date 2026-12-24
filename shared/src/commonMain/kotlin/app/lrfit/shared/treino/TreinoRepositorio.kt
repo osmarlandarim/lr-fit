@@ -1,6 +1,7 @@
 package app.lrfit.shared.treino
 
 import app.lrfit.shared.domain.AmostraFc
+import app.lrfit.shared.domain.ArquivoFit
 import app.lrfit.shared.domain.Batimentos
 import app.lrfit.shared.domain.Exercicio
 import app.lrfit.shared.domain.Ficha
@@ -12,6 +13,13 @@ import app.lrfit.shared.domain.Sessao
 import app.lrfit.shared.domain.TipoDia
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.Serializable
+
+/** Resultado da importacao de uma atividade de arquivo .FIT (pedal, corrida...). */
+sealed interface Importacao {
+    data class Nova(val sessao: Sessao, val nome: String) : Importacao
+    data class JaExistia(val sessao: Sessao, val nome: String) : Importacao
+    data class Recusada(val motivo: String) : Importacao
+}
 
 /** Catalogo do app mais os exercicios criados pela usuaria. */
 @Serializable
@@ -142,6 +150,13 @@ interface TreinoRepositorio {
      * Treino ainda no aparelho: some na hora e e apagado no Supabase depois; so no Supabase: precisa de internet.
      */
     suspend fun excluirSessao(sessaoId: String)
+
+    /**
+     * Grava como treinos finalizados as atividades lidas de um arquivo .FIT. A mesma atividade
+     * importada de novo devolve [Importacao.JaExistia] e nao duplica.
+     */
+    suspend fun importarAtividades(resumos: List<ArquivoFit.Resumo>): List<Importacao> =
+        throw UnsupportedOperationException("importarAtividades")
 }
 
 /** Acesso ao Supabase. Todas as funcoes lancam excecao sem internet ou em erro do servidor. */

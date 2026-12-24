@@ -46,6 +46,7 @@ kotlin {
         // So para o teste com um PDF real (fora do repositorio), mesma base do pdfbox-android.
         jvmTest.dependencies {
             implementation(libs.pdfbox)
+            implementation(libs.garmin.fit)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))

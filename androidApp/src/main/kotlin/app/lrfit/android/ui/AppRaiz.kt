@@ -58,6 +58,7 @@ import app.lrfit.android.ui.inicio.AcoesInicio
 import app.lrfit.android.ui.inicio.TelaInicio
 import app.lrfit.android.ui.inicio.TelaVerTreino
 import app.lrfit.android.ui.perfil.AcoesPerfil
+import app.lrfit.android.ui.perfil.AvisoAtividades
 import app.lrfit.android.ui.perfil.PerfilViewModel
 import app.lrfit.android.ui.perfil.RascunhoMedida
 import app.lrfit.android.ui.ficha.chaveRascunhoFicha
@@ -132,6 +133,7 @@ fun AppRaiz(
                 logado,
                 AppVms(authViewModel, treinoViewModel, editorViewModel, sessaoViewModel, perfilViewModel, meusExerciciosViewModel, sugestaoViewModel, importarViewModel),
             )
+            AvisoAtividades(app.importadorAtividades, aoImportar = treinoViewModel::recarregar)
         }
         else -> TelasAuth(ui, authViewModel.acoes())
     }
