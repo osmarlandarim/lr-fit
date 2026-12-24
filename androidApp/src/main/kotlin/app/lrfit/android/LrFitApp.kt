@@ -35,7 +35,15 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /** Dependencias do app, criadas uma vez (sem framework de injecao por enquanto). */
-class LrFitApp : Application() {
+class LrFitApp : Application(), androidx.lifecycle.ViewModelStoreOwner {
+
+    /**
+     * ViewModels que vivem enquanto o processo vive (nao so enquanto a tela existe): o treino em
+     * andamento continua recebendo o relogio quando a usuaria sai do app ou o Android fecha a
+     * tela (o TreinoService mantem o processo).
+     */
+    override val viewModelStore = androidx.lifecycle.ViewModelStore()
+
 
     private val escopo = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -122,6 +130,7 @@ class LrFitApp : Application() {
         deleteSharedPreferences(app.lrfit.android.descanso.Avisos.ARQUIVO)
         deleteSharedPreferences(app.lrfit.android.ui.perfil.TelaLigada.ARQUIVO)
         deleteSharedPreferences(app.lrfit.android.ui.perfil.TravaFotos.ARQUIVO)
+        deleteSharedPreferences(app.lrfit.android.ui.perfil.PreferenciasTreino.ARQUIVO)
         app.lrfit.android.lembrete.LembreteSuplementos.cancelarTodos(this@LrFitApp)
     }
 

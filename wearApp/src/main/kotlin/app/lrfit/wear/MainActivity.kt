@@ -32,6 +32,10 @@ class MainActivity : ComponentActivity(), DataClient.OnDataChangedListener {
 
     private var estado by mutableStateOf(EstadoRelogio())
     private var doDia by mutableStateOf<TreinoDoDiaRelogio?>(null)
+
+    /** "Marcar série" enviado e o celular ainda nao mandou o treino atualizado. */
+    private var semResposta by mutableStateOf<String?>(null)
+    private val esperas = android.os.Handler(android.os.Looper.getMainLooper())
     private val dados by lazy { Wearable.getDataClient(this) }
     private var pediuPermissoes = false
 
@@ -45,7 +49,7 @@ class MainActivity : ComponentActivity(), DataClient.OnDataChangedListener {
         setContent {
             val bpm by ServicoTreino.bpm.collectAsState()
             TelaRelogio(
-                estado = estado,
+                estado = estado.copy(aviso = estado.aviso ?: semResposta),
                 doDia = doDia,
                 bpm = bpm,
                 aoComando = ::enviar,
@@ -83,6 +87,9 @@ class MainActivity : ComponentActivity(), DataClient.OnDataChangedListener {
         when (item.uri.path) {
             ProtocoloRelogio.CAMINHO_ESTADO -> {
                 estado = ProtocoloRelogio.estado(json ?: return)
+                // O celular respondeu (o estado novo chegou).
+                esperas.removeCallbacksAndMessages(null)
+                semResposta = null
                 if (estado.ativo) ligarServico()
             }
             ProtocoloRelogio.CAMINHO_DO_DIA -> doDia = ProtocoloRelogio.doDia(json)
@@ -104,9 +111,28 @@ class MainActivity : ComponentActivity(), DataClient.OnDataChangedListener {
     private fun enviar(comando: ComandoRelogio) {
         val bytes = ProtocoloRelogio.codificar(comando)
         val mensagens = Wearable.getMessageClient(this)
+        // Marcar sempre muda o treino no celular: sem resposta em alguns segundos, avisa no pulso.
+        val esperaResposta = comando is ComandoRelogio.Marcar || comando is ComandoRelogio.Desmarcar
+        if (esperaResposta) {
+            semResposta = null
+            esperas.removeCallbacksAndMessages(null)
+            esperas.postDelayed({ semResposta = SEM_RESPOSTA }, ESPERA_MS)
+        }
         Wearable.getNodeClient(this).connectedNodes
-            .addOnSuccessListener { nos -> nos.forEach { mensagens.sendMessage(it.id, ProtocoloRelogio.CAMINHO_COMANDO, bytes) } }
-            .addOnFailureListener { Log.w("LrFitRelogio", "Celular indisponivel", it) }
+            .addOnSuccessListener { nos ->
+                if (nos.isEmpty() && esperaResposta) {
+                    esperas.removeCallbacksAndMessages(null)
+                    semResposta = SEM_CELULAR
+                }
+                nos.forEach { mensagens.sendMessage(it.id, ProtocoloRelogio.CAMINHO_COMANDO, bytes) }
+            }
+            .addOnFailureListener {
+                Log.w("LrFitRelogio", "Celular indisponivel", it)
+                if (esperaResposta) {
+                    esperas.removeCallbacksAndMessages(null)
+                    semResposta = SEM_CELULAR
+                }
+            }
     }
 
     /** O servico ja vibra no fim do descanso; a tela so vibra se ele nao estiver rodando. */
@@ -120,6 +146,10 @@ class MainActivity : ComponentActivity(), DataClient.OnDataChangedListener {
     }
 
     companion object {
+        private const val ESPERA_MS = 6_000L
+        private const val SEM_RESPOSTA = "O celular não respondeu. Abra o LR-FIT no celular e tente de novo."
+        private const val SEM_CELULAR = "Celular desconectado do relógio."
+
         /** A tela esta aberta (o aviso de inicio do treino nao precisa aparecer). */
         @Volatile
         var visivel = false
