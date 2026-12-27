@@ -6,7 +6,9 @@ import android.view.MotionEvent
 import android.widget.Toast
 import app.lrfit.android.ui.ficha.PdfRecebido
 import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.DisposableEffect
 import androidx.activity.viewModels
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
@@ -18,6 +20,7 @@ import app.lrfit.android.ui.AppRaiz
 import app.lrfit.android.ui.perfil.PerfilViewModel
 import app.lrfit.android.ui.exercicios.MeusExerciciosViewModel
 import app.lrfit.android.ui.LrFitTheme
+import app.lrfit.android.ui.temaEscuro
 import app.lrfit.android.ui.auth.AuthViewModel
 import app.lrfit.android.ui.ficha.EditorFichaViewModel
 import app.lrfit.android.ui.sessao.SessaoViewModel
@@ -54,7 +57,16 @@ class MainActivity : FragmentActivity() {
         }
         manterNotificacaoDoTreino()
         setContent {
-            LrFitTheme {
+            val escuro = temaEscuro()
+            // Icones da barra de status conforme o tema do app (que pode ser diferente do celular).
+            DisposableEffect(escuro) {
+                enableEdgeToEdge(
+                    statusBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) { escuro },
+                    navigationBarStyle = SystemBarStyle.auto(CORTINA_CLARA, CORTINA_ESCURA) { escuro },
+                )
+                onDispose {}
+            }
+            LrFitTheme(escuro = escuro) {
                 AppRaiz(authViewModel, treinoViewModel, editorViewModel, sessaoViewModel, perfilViewModel, meusExerciciosViewModel)
             }
         }
@@ -141,3 +153,7 @@ class MainActivity : FragmentActivity() {
         })
     }
 }
+
+/** Fundo da barra de navegacao por botoes (os mesmos do enableEdgeToEdge padrao). */
+private val CORTINA_CLARA = android.graphics.Color.argb(0xe6, 0xFF, 0xFF, 0xFF)
+private val CORTINA_ESCURA = android.graphics.Color.argb(0x80, 0x1b, 0x1b, 0x1b)

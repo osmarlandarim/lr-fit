@@ -27,10 +27,10 @@ import kotlin.math.floor
 import kotlin.math.log10
 import kotlin.math.pow
 
-/** Cor da serie (slot 1 da paleta validada) e da grade, conforme o tema. */
+/** Cor da serie (a cor de destaque escolhida no Perfil) e da grade, conforme o tema. */
 @Composable
 internal fun corSerie(): Color =
-    if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) Color(0xFF338CED) else Color(0xFF257DE0)
+    app.lrfit.android.ui.LocalTons.current.serie
 
 @Composable
 private fun corGrade(): Color =

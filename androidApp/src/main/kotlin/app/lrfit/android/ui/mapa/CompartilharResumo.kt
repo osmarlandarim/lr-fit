@@ -54,7 +54,7 @@ object ImagemResumo {
     private val TEXTO = Color(0xFF1B1B1F)
     private val TEXTO_SECUNDARIO = Color(0xFF5F6368)
     private val CAIXA = Color(0xFFF1F3F6)
-    private val MARCA = Color(0xFF1B64BE)
+    private val MARCA = app.lrfit.android.ui.Destaque.PADRAO.tons(false).primaria
 
     fun gerar(titulo: String, subtitulo: String, resumo: Execucao.Resumo, catalogo: Catalogo, medidor: TextMeasurer): ImageBitmap {
         val imagem = ImageBitmap(LARGURA, ALTURA)

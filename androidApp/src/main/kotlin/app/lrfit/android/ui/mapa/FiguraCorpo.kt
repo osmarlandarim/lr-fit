@@ -120,7 +120,7 @@ private fun dentro(ponto: Offset, poligono: List<Offset>): Boolean {
     return dentro
 }
 
-/** Cores do mapa: neutro + 4 niveis de uma rampa azul, do claro (menos series) ao escuro (mais), nos dois temas. */
+/** Cores do mapa: neutro + 4 niveis da rampa da cor de destaque, do claro (menos series) ao escuro (mais), nos dois temas. */
 class CoresMapa(val silhueta: Color, val neutro: Color, val niveis: List<Color>, val separador: Color, val destaque: Color) {
     fun de(nivel: Int): Color = if (nivel <= 0) neutro else niveis[(nivel - 1).coerceIn(0, niveis.lastIndex)]
 }
@@ -131,24 +131,28 @@ fun coresMapa(): CoresMapa {
     val escuro = esquema.surface.luminance() < 0.5f
     return if (escuro) {
         CoresMapa(
-            silhueta = Color(0xFF2C2C2C),
-            // Cinza bem escuro: o azul mais forte (mais series) nao se confunde com "sem series".
-            neutro = Color(0xFF3A3A3A),
-            // Mesma leitura do tema claro: mais trabalhado = azul mais escuro e mais saturado.
-            niveis = listOf(Color(0xFFA9D0F8), Color(0xFF5FA6F0), Color(0xFF2B7FE0), Color(0xFF1453B0)),
+            silhueta = Color(0xFF242527),
+            // Cinza bem escuro: o tom mais forte (mais series) nao se confunde com "sem series".
+            neutro = Color(0xFF3A3B3E),
+            // Mesma leitura do tema claro: mais trabalhado = tom mais escuro e mais saturado.
+            niveis = app.lrfit.android.ui.LocalTons.current.mapa,
             separador = esquema.surface,
             destaque = esquema.onSurface,
         )
     } else {
-        coresClaras(fundo = esquema.surface, destaque = esquema.onSurface)
+        coresClaras(fundo = esquema.surface, destaque = esquema.onSurface, niveis = app.lrfit.android.ui.LocalTons.current.mapa)
     }
 }
 
 /** Cores do tema claro; tambem usadas na imagem compartilhada (fundo branco). */
-fun coresClaras(fundo: Color = Color.White, destaque: Color = Color.Black) = CoresMapa(
+fun coresClaras(
+    fundo: Color = Color.White,
+    destaque: Color = Color.Black,
+    niveis: List<Color> = app.lrfit.android.ui.Destaque.PADRAO.tons(false).mapa,
+) = CoresMapa(
     silhueta = Color(0xFFEDEDED),
     neutro = Color(0xFFCFCFCF),
-    niveis = listOf(Color(0xFF84B9F3), Color(0xFF338CED), Color(0xFF1B64BE), Color(0xFF0E3D7E)),
+    niveis = niveis,
     separador = fundo,
     destaque = destaque,
 )

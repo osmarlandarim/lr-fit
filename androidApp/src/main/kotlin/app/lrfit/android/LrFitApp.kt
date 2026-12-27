@@ -107,6 +107,9 @@ class LrFitApp : Application(), androidx.lifecycle.ViewModelStoreOwner {
     val preferenciasTreino by lazy { app.lrfit.android.ui.perfil.PreferenciasTreino(this) }
     val travaFotos by lazy { app.lrfit.android.ui.perfil.TravaFotos(this) }
 
+    /** Cor de destaque e modo claro/escuro (Perfil > Aparencia). */
+    val aparencia by lazy { app.lrfit.android.ui.perfil.Aparencia(this) }
+
     /** Cronometro do treino e do descanso, compartilhado entre a tela e a notificacao. */
     val cronometro = CronometroTreino()
 

@@ -234,6 +234,7 @@ private fun Conteudo(
         item { ItensAtividadesFit() }
 
         item { Secao("Preferências") }
+        item { OpcaoAparencia() }
         item { Linha("Descanso padrão", Formatos.cronometro(p.descansoPadraoS.toLong()), acoes.aoEditar) }
         item { OpcaoAvisos() }
         item { OpcaoTelaLigada() }

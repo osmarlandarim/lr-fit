@@ -234,7 +234,6 @@ private fun CartaoTreinoDoDia(treino: Treino, dados: DadosTreino, iniciando: Boo
     Card(
         onClick = { acoes.aoVerTreino(treino) },
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
