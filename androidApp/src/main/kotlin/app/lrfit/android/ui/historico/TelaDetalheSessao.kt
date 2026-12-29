@@ -240,6 +240,12 @@ fun TelaDetalheSessao(
                 item { Text("Músculos trabalhados", style = MaterialTheme.typography.titleLarge) }
                 item { SecaoMapaMuscular(resumo.musculos, dados.catalogo) }
             }
+            // Pedal, corrida, esteira...: mapa pelo tempo, separado do volume da academia.
+            val cargasCardio = app.lrfit.shared.domain.MapaCardio.calcular(sessao.series, dados.catalogo.exercicios)
+            if (cargasCardio.isNotEmpty()) {
+                item { Text("Músculos no cardio", style = MaterialTheme.typography.titleLarge) }
+                item { app.lrfit.android.ui.mapa.SecaoMapaCardio(cargasCardio, dados.catalogo) }
+            }
         }
     }
 }

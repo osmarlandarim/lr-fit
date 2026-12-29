@@ -40,7 +40,9 @@ import androidx.compose.ui.unit.dp
 import app.lrfit.android.R
 import app.lrfit.android.ui.Formatos
 import app.lrfit.android.ui.historico.Datas
+import app.lrfit.android.ui.mapa.SecaoMapaCardio
 import app.lrfit.android.ui.mapa.SecaoMapaMuscular
+import app.lrfit.shared.domain.MapaCardio
 import app.lrfit.shared.domain.MapaMuscular
 import app.lrfit.android.ui.sessao.Numero
 import app.lrfit.android.ui.sessao.caloriasDaSessao
@@ -186,6 +188,9 @@ private fun VisaoGeral(dados: DadosTreino, medidas: List<Medida>, perfil: Perfil
         if (musculoFiltro == null) semanas
         else Evolucao.volumeSemanal(historico, System.currentTimeMillis(), 8, Datas.inicioDaSemana, musculoDe, musculoFiltro)
     }
+    val semanasCardio = remember(historico) {
+        MapaCardio.semanal(historico, System.currentTimeMillis(), 8, Datas.inicioDaSemana, dados.catalogo.exercicios)
+    }
     val feitos = remember(historico) { Evolucao.exerciciosFeitos(historico) }
     val recentes = remember(historico) { Evolucao.recordesRecentes(historico, 5) }
 
@@ -327,6 +332,11 @@ private fun VisaoGeral(dados: DadosTreino, medidas: List<Medida>, perfil: Perfil
                     }
                 }
             }
+        }
+
+        // Cardio (pedal, corrida, esteira...) a parte do volume da academia: tempo, km e mapa pelo tempo.
+        if (semanasCardio.any { it.segundos > 0 }) {
+            item(key = "cardio") { SecaoCardio(historico, semanasCardio, dados) }
         }
 
         if (recentes.isNotEmpty()) {
@@ -494,6 +504,63 @@ private fun DoExercicio(
                 Text("${Datas.formatar(s.inicioMillis, "dd/MM/yyyy")} · melhor ${Formatos.serie(melhor)}")
             }
             HorizontalDivider()
+        }
+    }
+}
+
+/** Cardio da semana escolhida no proprio grafico: tempo, km, cada atividade e o mapa pelo tempo. */
+@Composable
+private fun SecaoCardio(historico: List<app.lrfit.shared.domain.Sessao>, semanas: List<MapaCardio.Semana>, dados: DadosTreino) {
+    var escolhida by rememberSaveable { mutableStateOf(semanas.lastIndex) }
+    val s = semanas.getOrNull(escolhida) ?: return
+    val fim = Datas.inicio(Datas.dia(s.inicioSemanaMillis).plusWeeks(1))
+    val atividades = remember(historico, s.inicioSemanaMillis) {
+        MapaCardio.porAtividade(historico, s.inicioSemanaMillis, fim, dados.catalogo.exercicios)
+    }
+    val cargas = remember(historico, s.inicioSemanaMillis) {
+        MapaCardio.periodo(historico, s.inicioSemanaMillis, fim, dados.catalogo.exercicios)
+    }
+    fun tempo(segundos: Int) = Formatos.duracao(segundos * 1000L)
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Cardio", style = MaterialTheme.typography.titleLarge)
+        Text(
+            "Pedal, corrida, esteira e outras atividades, separados da academia.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            "Semana de ${Datas.formatar(s.inicioSemanaMillis, "dd/MM")}: " +
+                (if (s.segundos > 0) tempo(s.segundos) else "sem cardio") +
+                (if (s.km > 0) " · ${Formatos.numero(s.km)} km" else "") +
+                (if (s.atividades > 0) " · " + if (s.atividades == 1) "1 treino" else "${s.atividades} treinos" else ""),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        BarrasSemanais(
+            valores = semanas.map { it.segundos / 60.0 },
+            rotulosX = Datas.formatar(semanas.first().inicioSemanaMillis, "dd/MM") to "Esta semana",
+            selecionado = escolhida,
+            aoSelecionar = { escolhida = it },
+            descricao = "Minutos de cardio nas últimas 8 semanas: " + semanas.joinToString { "${it.segundos / 60} min" },
+        )
+        atividades.forEach { a ->
+            ListItem(
+                supportingContent = {
+                    Text(
+                        listOfNotNull(
+                            if (a.vezes == 1) "1 vez" else "${a.vezes} vezes",
+                            tempo(a.segundos),
+                            a.km?.let { "${Formatos.numero(it)} km" },
+                            a.velocidadeKmH?.let { "${Formatos.numero(it)} km/h" },
+                            a.fcMedia?.let { "FC $it bpm" },
+                        ).joinToString(" · "),
+                    )
+                },
+            ) { Text(dados.catalogo.nomeExercicio(a.exercicioId)) }
+        }
+        if (cargas.isNotEmpty()) {
+            Text("Músculos no cardio", style = MaterialTheme.typography.titleMedium)
+            SecaoMapaCardio(cargas, dados.catalogo)
         }
     }
 }
